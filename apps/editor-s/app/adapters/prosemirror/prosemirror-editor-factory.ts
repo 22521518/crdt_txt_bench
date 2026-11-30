@@ -3,6 +3,8 @@ import { Fragment, type Node, type Schema } from "prosemirror-model"
 import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, Transaction } from "prosemirror-state"
 import { setBlockType } from "prosemirror-commands"
 import { reactKeys } from "@handlewithcare/react-prosemirror"
+import { history, redo, undo } from 'prosemirror-history'
+
 
 import type { EditorFactoryOptions } from "@/adapters/richtext-factory"
 import { type RichTextAdapter, type SupportedEngineType } from "@/adapters/richtext-adapter"
@@ -146,8 +148,8 @@ class ProseMirrorAdapter extends EventEmitter<any> implements RichTextAdapter {
 
   undoable() { return false; }
   redoable() { return false; }
-  undo() { throw new Error("Function not implemented"); return false }
-  redo() { throw new Error("Function not implemented"); return false }
+  undo() { if (!this.internalEditorView) return false; return undo(this.internalEditorView.state, this.internalEditorView.dispatch) }
+  redo() { if (!this.internalEditorView) return false; return undo(this.internalEditorView.state, this.internalEditorView.dispatch) }
 
 
   getHTML() { return this.internalEditorView ? getHTMLFromFragment(this.internalEditorView?.state.doc.content, this.internalEditorView?.state.schema) : "" }
