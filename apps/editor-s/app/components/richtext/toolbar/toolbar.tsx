@@ -1,5 +1,5 @@
-import useComposedRef from "@/hooks/tiptap/use-composed-ref"
-import { useMenuNavigation } from "@/hooks/tiptap/use-menu-navigation"
+import useComposedRef from "@/hooks/tiptap-legacy/use-composed-ref"
+import { useMenuNavigation } from "@/hooks/tiptap-legacy/use-menu-navigation"
 import { concatClassCSS } from "@/libs/components.utils"
 import * as React from "react"
 import { Separator } from "@/components/separator"

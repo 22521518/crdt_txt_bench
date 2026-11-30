@@ -1,6 +1,6 @@
 import * as React from "react"
-import { useWindowSize } from "@/hooks/tiptap/use-window-size"
-import { useBodyRect } from "@/hooks/tiptap/use-element-rect"
+import { useWindowSize } from "@/hooks/tiptap-legacy/use-window-size"
+import { useBodyRect } from "@/hooks/tiptap-legacy/use-element-rect"
 
 export interface EditorCursorCoord {
   left: number;

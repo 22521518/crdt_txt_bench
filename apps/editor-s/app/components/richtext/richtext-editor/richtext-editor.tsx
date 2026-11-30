@@ -7,21 +7,17 @@ import "@/components/tiptap-nodes/list-node/list-node.scss"
 import "@/components/tiptap-nodes/heading-node/heading-node.scss"
 import "@/components/tiptap-nodes/paragraph-node/paragraph-node.scss"
 
-import { useIsMobile } from '@/hooks/tiptap/use-mobile'
-import { useWindowSize } from '@/hooks/tiptap/use-window-size'
+import { useIsMobile } from '@/hooks/tiptap-legacy/use-mobile'
+import { useWindowSize } from '@/hooks/tiptap-legacy/use-window-size'
 import { RichTextProvider } from '@/contexts/richtext-context'
-import { useCursorVisibility } from '@/hooks/tiptap/use-cursor-visibility'
+import { useCursorVisibility } from '@/hooks/tiptap-legacy/use-cursor-visibility'
 import { Toolbar, MainToolbarContent, MobileToolbarContent } from '@/components/richtext/toolbar'
 import { EditorContent } from './richtext-editor-content' 
 import { type SupportedEngineType } from '@/adapters/richtext-adapter'
 import { useRichTextContext } from '@/hooks/richtext-singleton'
 import { createTiptapEditorAdapter } from '@/adapters/tiptaps/tiptap-editor-factory'
+import { createProsemirrorEditor } from '@/adapters/prosemirror/prosemirror-editor-factory'
 
-interface RichEditorProps {
-  engine: SupportedEngineType;
-  initialContent: any;
-  onChange?: (content: any) => void;
-}
 
 export function RichTextEditor() {
   const isMobile = useIsMobile()
@@ -30,20 +26,12 @@ export function RichTextEditor() {
   const toolbarRef = React.useRef<HTMLDivElement>(null)
   const { editor, switchEditor } = useRichTextContext()
 
-  const [engine, setEngine] = React.useState<SupportedEngineType>('tiptap')
-  const [internalEditor, setInternalEditor] = React.useState(editor?.editor ?? null)
-
   const rect = useCursorVisibility({
     cursorCoord: editor ? editor.getCursorCoord() : null,
     isFocus: editor ? editor.isFocus() : false,
     overlayHeight: toolbarRef.current?.getBoundingClientRect().height ?? 0,
   })
 
-  React.useEffect(() => {
-    switch(engine) {
-      case 'tiptap': 
-    }
-  }, [engine])
 
   React.useEffect(() => {
     if (!isMobile && mobileView !== "main") {
@@ -55,13 +43,13 @@ export function RichTextEditor() {
     <div className="richtxt-editor-wrapper">
       <button
         type="button"
-        onClick={() => switchEditor(createTiptapEditorAdapter().adapter, { transferContent: false, destroyOld: true })
+        onClick={() => switchEditor(createProsemirrorEditor().adapter, { transferContent: false, destroyOld: true })
         }
       >
         Change  
       </button> 
 
-      <RichTextProvider editor={editor}>
+      <RichTextProvider>
         <Toolbar
           ref={toolbarRef}
           style={{ ...(isMobile ? { bottom: `calc(100% - ${height - rect.y}px)` } : {}) }}

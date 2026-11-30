@@ -2,7 +2,7 @@
 
 import * as React from "react"
 // --- Hooks ---
-import { useIsMobile } from "@/hooks/tiptap/use-mobile"
+import { useIsMobile } from "@/hooks/tiptap-legacy/use-mobile"
 
 // --- Context ---
 import { useCurrentEditor } from "@/contexts/richtext-context"

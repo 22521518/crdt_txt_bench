@@ -188,11 +188,11 @@ export function useListDropdownMenu(config?: UseListDropdownMenuConfig) {
     }
 
     handleSelectionUpdate()
-    editor?.on?.("selectionUpdate", handleSelectionUpdate)
-    editor?.on?.("transaction", handleSelectionUpdate)
+    editor.on("selectionUpdate", handleSelectionUpdate)
+    editor.on("transaction", handleSelectionUpdate)
     return () => {
-      editor?.off?.("selectionUpdate", handleSelectionUpdate)
-      editor?.off?.("transaction", handleSelectionUpdate)
+      editor.off("selectionUpdate", handleSelectionUpdate)
+      editor.off("transaction", handleSelectionUpdate)
     }
   }, [canToggleAny, editor, hideWhenUnavailable, listInSchema, types])
 

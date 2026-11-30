@@ -4,10 +4,17 @@ import { Editor, type ChainedCommands, type Content } from "@tiptap/react"
 export class TiptapTransaction implements RichTextTransaction {
   private chain: ChainedCommands;
   constructor(private editor: Editor) { this.chain = editor.chain(); }
+  get currentTransaction() { return this.chain }
 
   focus() { this.chain = this.chain.focus(); return this; }
   // insertText(text: string, position?: number) { ; return this; }
-  insertContent(content: Content) { this.chain = this.chain.insertContent(content); return this; }
+  insertContent(content: Content, position?: number | { from: number, to: number }) {
+    if (position && typeof position !== 'number' && position.from && position.to)
+      this.chain = this.chain.insertContentAt({ from: position.from, to: position.to }, content);
+    else
+      this.chain = this.chain.insertContent(content);
+    return this;
+  }
 
   /**
    * @param typeOrName The mark type or name.
@@ -32,7 +39,7 @@ export class TiptapTransaction implements RichTextTransaction {
 
   selectTextblockEnd() { this.chain = this.chain.selectTextblockEnd(); return this }
   setTextSelection(from: number, to: number) { this.chain = this.chain.setTextSelection({ from, to }); return this }
-  setNodeSelection(node: any) { this.chain = this.chain.setNodeSelection(node); return this; }
+  setNodeSelection(position: number) { this.chain = this.chain.setNodeSelection(position); return this; }
 
   // schema-list extensions
   liftListItem(typeOrName: string | any) { this.chain = this.chain.liftListItem(typeOrName); return this }
@@ -42,6 +49,7 @@ export class TiptapTransaction implements RichTextTransaction {
   isBulletListTogglable() { return this.toggleBulletList !== undefined && this.editor.can().toggleBulletList() }
   isOrderedListTogglable() { return this.toggleOrderedList !== undefined && this.editor.can().toggleOrderedList() }
   isListTogglable(listTypeOrName: string | any, itemTypeOrName: string | any, keepMarks?: boolean, attributes?: Record<string, any>) { return this.toggleList !== undefined && this.editor.can().toggleList(listTypeOrName, itemTypeOrName, keepMarks, attributes) }
+
   wrapIn(typeOrName: string | any, attributes?: Record<string, any>) { this.chain = this.chain.wrapIn(typeOrName, attributes); return this }
   toggleList(listTypeOrName: string | any, itemTypeOrName: string | any, keepMarks?: boolean, attributes?: Record<string, any>) { this.chain = this.chain.toggleList(listTypeOrName, itemTypeOrName, keepMarks, attributes); return this }
   toggleTaskList() { this.chain = this.chain.toggleTaskList(); return this }

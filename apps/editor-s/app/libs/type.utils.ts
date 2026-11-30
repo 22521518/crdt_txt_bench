@@ -1,0 +1,1 @@
+export type Predicate<Params> = (params: Params) => boolean

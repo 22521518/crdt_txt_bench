@@ -4,7 +4,7 @@ import * as React from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 
 // --- Hooks ---
-import { useIsMobile } from "@/hooks/tiptap/use-mobile"
+import { useIsMobile } from "@/hooks/tiptap-legacy/use-mobile"
 
 // --- Context ---
 import { useCurrentEditor } from "@/contexts/richtext-context"
@@ -56,7 +56,7 @@ export function canColorHighlight(editor: RichTextAdapter | null): boolean {
   if (!editor) return false
   if (!editor.isEditable()) return false
   if (editor.isNodeTypeSelected?.(["image"])) return false
-  return editor.isSelectionMarkable?.("highlight") ?? false
+  return editor.isMarkSetable?.("highlight") ?? false
 }
 
 export function isColorHighlightActive(

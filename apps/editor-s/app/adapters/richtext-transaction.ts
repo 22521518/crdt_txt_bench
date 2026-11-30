@@ -37,10 +37,14 @@ export type LinkMarkAttributes = {
 
 export type TextAlign = "left" | "center" | "right" | "justify"
 
+/**
+ * All the ...able(): boolean method should be reimmplement so that it can reuse the current chain state
+ */
 export interface RichTextTransaction {
+  get currentTransaction(): any;
   focus(): this;
   // insertText(text: string, position?: number): this;
-  insertContent(text: Content): this;
+  insertContent(text: Content, position?: number | { from: number, to: number }): this;
   setMark(name: string, attributes?: Record<string, any>): this;
   unsetMark(name: string, options?: { extendEmptyMarkRange?: boolean }): this;
   isMarkTogglable(name: string, attributes?: Record<string, any>, options?: { extendEmptyMarkRange?: boolean }): boolean
@@ -52,7 +56,7 @@ export interface RichTextTransaction {
   unsetLink(): this
 
   extendMarkRange(name: string): this;
-  setNode(name: string, attributes?: Record<string, any>): this;
+  setNode(name: string, attributes?: Record<string, any>, disableCopyAttrib?: boolean): this;
   setMeta(key: string, value: any): this;
   clearNodes(): this
   isNodeTogglable(typeOrName: string | any, toggleTypeOrName: string | any, attributes?: Record<string, any>): boolean
@@ -60,7 +64,7 @@ export interface RichTextTransaction {
 
   selectTextblockEnd(): this
   setTextSelection(from: number, to: number): this
-  setNodeSelection(node: any): this
+  setNodeSelection(position: number): this
 
   // schema-list extensions
   liftListItem?: (typeOrName: string | any) => this

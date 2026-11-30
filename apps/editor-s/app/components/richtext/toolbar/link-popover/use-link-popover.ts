@@ -48,7 +48,7 @@ export interface LinkHandlerProps {
  */
 export function canSetLink(editor: RichTextAdapter | null): boolean {
   if (!editor || !editor.isEditable()) return false
-  return editor.isSelectionMarkable("link")
+  return editor.isMarkSetable("link")
 }
 
 /**

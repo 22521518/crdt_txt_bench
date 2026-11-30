@@ -1,6 +1,8 @@
 import React from 'react'
 import type { RichTextAdapter } from '@/adapters/richtext-adapter'
-import { RichTextSingleton, useRichTextSingleton, type SwitchEditorOptions } from '../hooks/richtext-singleton'
+import { useRichTextSingleton } from '../hooks/richtext-singleton'
+import { ProseMirror } from '@handlewithcare/react-prosemirror'
+import ProsesMirrorInternalBridge from '@/components/richtext/prosemirror-bridge/ProsesMirrorInternalBridge'
 
 export interface RichTextContextValue {
   editor: RichTextAdapter | null
@@ -11,7 +13,7 @@ export interface RichTextContextValue {
 export const RichTextContext = React.createContext<RichTextContextValue | null>(null)
 
 export interface RichTextProviderProps {
-  editor: RichTextAdapter | null
+  // editor: RichTextAdapter | null
   children: React.ReactNode
 }
 
@@ -20,10 +22,20 @@ export interface RichTextProviderProps {
  * When no `editor` prop is provided, it automatically connects to and synchronizes
  * with the global RichTextSingleton.
  */
-export function RichTextProvider({ editor, children }: RichTextProviderProps) {
+export function RichTextProvider({ children }: RichTextProviderProps) {
+  const editor = useRichTextSingleton()
+  const pmViewRef = React.useRef<any>(null);
+
+  React.useEffect(() => () => editor?.destroy(), [])
   return (
     <RichTextContext.Provider value={{ editor }}>
-      {children}
+    {children}
+    {editor?.engine === 'prosemirror' 
+      && (<ProseMirror /* initialization props */>
+        <ProsesMirrorInternalBridge onStateChange={(view) => { pmViewRef.current = view; }}  />
+      </ProseMirror>) 
+    }
+    {/* : (children) */}
     </RichTextContext.Provider>
   )
 }

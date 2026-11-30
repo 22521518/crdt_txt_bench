@@ -2,8 +2,6 @@ import type { RichTextAdapter } from "./richtext-adapter"
 
 export interface EditorFactoryOptions {
   initialContent?: any
-  editable?: boolean
-  autofocus?: any
   [key: string]: any
 }
 

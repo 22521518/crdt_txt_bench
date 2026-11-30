@@ -1,8 +1,8 @@
 import * as React from "react"
 
 // --- Hooks ---
-import { useMenuNavigation } from "@/hooks/tiptap/use-menu-navigation"
-import { useIsMobile } from "@/hooks/tiptap/use-mobile"
+import { useMenuNavigation } from "@/hooks/tiptap-legacy/use-menu-navigation"
+import { useIsMobile } from "@/hooks/tiptap-legacy/use-mobile"
 
 // --- Context ---
 import { useCurrentEditor } from "@/contexts/richtext-context"

@@ -1,48 +1,19 @@
 import { Node, Schema } from "@tiptap/pm/model"
-import { NodeSelection, PluginKey, Plugin, TextSelection, AllSelection } from "@tiptap/pm/state"
+import { NodeSelection, TextSelection, AllSelection } from "@tiptap/pm/state"
 import { Editor, type EditorOptions } from "@tiptap/react"
-import StarterKit from "@tiptap/starter-kit"
-import { TaskItem, TaskList } from "@tiptap/extension-list"
-import { Highlight } from "@tiptap/extension-highlight"
-import { Typography } from "@tiptap/extension-typography"
-import { TextAlign } from "@tiptap/extension-text-align"
-import { Selection } from "@tiptap/extensions"
-import { Subscript } from "@tiptap/extension-subscript"
-import { Superscript } from "@tiptap/extension-superscript"
 
-import { type RichTextAdapter } from "@/adapters/richtext-adapter"
+// import { handleMobileEnter } from "./handle-mobile-enter"
+// const mobileEnterPluginKey = new PluginKey("reactMobileEnter")
 import type { RichTextEditorFactory, EditorFactoryOptions } from "@/adapters/richtext-factory"
-import { handleMobileEnter } from "./handle-mobile-enter"
+import { type RichTextAdapter, type SupportedEngineType } from "@/adapters/richtext-adapter"
 import { TiptapTransaction } from "./tiptap-transaction"
 
 import defaultContent from "./data/content.json"
 import { RichTextSingleton } from "@/hooks/richtext-singleton"
+import { getDefaultExtensions } from "../_tiptaps"
 
-const mobileEnterPluginKey = new PluginKey("reactMobileEnter")
 
-type TiptapEditorOptions = Partial<Omit<EditorOptions, "content">> & EditorFactoryOptions & {
-  initialContent?: any
-}
-
-export function getDefaultExtensions() {
-  return [
-    StarterKit.configure({
-      horizontalRule: false,
-      link: {
-        openOnClick: false,
-        enableClickSelection: true,
-      },
-    }),
-    TextAlign.configure({ types: ["heading", "paragraph"] }),
-    TaskList,
-    TaskItem.configure({ nested: true }),
-    Selection,
-    Typography,
-    Highlight.configure({ multicolor: true }),
-    Superscript,
-    Subscript,
-  ]
-}
+type TiptapEditorOptions = Partial<Omit<EditorOptions, "content">> & EditorFactoryOptions
 
 export function getDefaultEditorProps() {
   return {
@@ -59,6 +30,14 @@ export function getDefaultEditorProps() {
 /**
  * Wraps a Tiptap Editor instance into a standardized RichTextWrapper.
  */
+
+// class TiptapAdapter extends RichTextAdapter {
+//   // private callbacks: { [key: string]: Array<(...args: any[]) => void> } = {}
+//   get engine(): SupportedEngineType { return 'tiptap' }
+//   get editor() { return this.internalEditor }
+//   constructor(private readonly internalEditor: Editor | null) { super() }
+// }
+
 const createTiptapRichTextAdapter = (
   editor: Editor | null
 ): RichTextAdapter => {
@@ -78,8 +57,7 @@ const createTiptapRichTextAdapter = (
       return found
     },
 
-    isFocus() { return !editor || editor.isDestroyed || !editor.view ? false : (editor.view.hasFocus() ?? false) },
-
+    isFocus() { return editor && editor.view ? editor.view.hasFocus() : false; },
     isEditable() { return editor?.isEditable ?? false },
 
     isNodeTypeSelected(types: string[]) {
@@ -90,10 +68,10 @@ const createTiptapRichTextAdapter = (
       return false
     },
 
+    isNodeTypeInSchema(typeName: string) { return editor?.schema ? !!editor.schema.spec.nodes.get(typeName) : false },
+    isMarkInSchema(markName: string) { return editor?.schema ? !!editor.schema.spec.marks.get(markName) : false },
     isNodeTypeActive(name: string | null, attributes?: {}) { return (name ? editor?.isActive(name, attributes) : editor?.isActive(attributes ?? {})) ?? false },
     isMarkActive(name: string | null, attributes?: {}) { return (name ? editor?.isActive(name, attributes) : editor?.isActive(attributes ?? {})) ?? false },
-    isNodeTypeInSchema(typeName: string) { return editor?.schema ? editor.schema.spec.nodes.get(typeName) !== undefined : false },
-    isMarkInSchema(markName: string) { return editor?.schema ? editor.schema.spec.marks.get(markName) !== undefined : false },
 
     findNodePosition(node: any) {
       if (!editor || !editor.state?.doc) return null
@@ -133,15 +111,14 @@ const createTiptapRichTextAdapter = (
       if (editor?.view?.state?.selection instanceof AllSelection) return "block"
       return "unknown"
     },
-
     getSelectionNodes() {
       if (editor?.view?.state?.selection instanceof NodeSelection) return createRichTextNodeWrapper(editor.view.state.selection.node)
       return { getChildren() { return [] }, getLength() { return 0 } }
     },
 
-    isSelectionMarkable(markName: string | any, attributes?: {}) { return editor?.can().setMark(markName, attributes) ?? false },
-    isNodeSetable(markName: string | any, attributes?: {}) { return editor?.can().setNode(markName, attributes) ?? false },
-    toggleSelectionWithMark(markName: string | any, attributes?: {}) { return editor?.chain().focus().toggleMark(markName, attributes).run() ?? false },
+    isMarkSetable(markName: string | any) { return editor?.can().setMark(markName) ?? false },
+    isNodeSetable(nodeName: string | any, attributes?: {}) { return editor?.can().setNode(nodeName, attributes) ?? false },
+    // toggleSelectionWithMark(markName: string | any, attributes?: {}) { return editor?.chain().focus().toggleMark(markName, attributes).run() ?? false },
 
     getSelection() {
       if (!editor) return { from: 0, to: 0, isEmpty: true, $anchor: null }
@@ -168,48 +145,48 @@ const createTiptapRichTextAdapter = (
     on(event: string, callback: (...args: any[]) => void) { editor?.on(event as any, callback) },
     off(event: string, callback: (...args: any[]) => void) { editor?.off(event as any, callback) },
 
-    doBeforeMount() { },
-    mount(element: HTMLElement) {
-      if (!editor || editor.isDestroyed) return
-      if (editor.view?.dom?.parentNode) {
-        element.append(...editor.view.dom.parentNode.childNodes)
-        editor.setOptions({ element })
-        editor.createNodeViews()
-      } else {
-        editor.mount(element)
-      }
-    },
+    // doBeforeMount() { },
+    // mount(element: HTMLElement) {
+    //   if (!editor || editor.isDestroyed) return
+    //   if (editor.view?.dom?.parentNode) {
+    //     element.append(...editor.view.dom.parentNode.childNodes)
+    //     editor.setOptions({ element })
+    //     editor.createNodeViews()
+    //   } else {
+    //     editor.mount(element)
+    //   }
+    // },
 
-    doAfterMount() {
-      if (!editor || editor.isDestroyed) return
-      editor.registerPlugin(
-        new Plugin({
-          key: mobileEnterPluginKey,
-          props: { handleDOMEvents: { beforeinput: (_view, event) => handleMobileEnter(editor, event) } },
-        })
-      )
-    },
+    // doAfterMount() {
+    //   if (!editor || editor.isDestroyed) return
+    //   editor.registerPlugin(
+    //     new Plugin({
+    //       key: mobileEnterPluginKey,
+    //       props: { handleDOMEvents: { beforeinput: (_view, event) => handleMobileEnter(editor, event) } },
+    //     })
+    //   )
+    // },
 
-    doBeforeUnmount() {
-      if (!editor?.isDestroyed) {
-        editor?.unregisterPlugin(mobileEnterPluginKey)
-        editor?.view?.setProps({ nodeViews: {} })
-      }
-    },
+    // doBeforeUnmount() {
+    //   if (!editor?.isDestroyed) {
+    //     editor?.unregisterPlugin(mobileEnterPluginKey)
+    //     editor?.view?.setProps({ nodeViews: {} })
+    //   }
+    // },
 
-    unmount() {
-      if (!editor || editor.isDestroyed) return
-      try {
-        if (!editor.view?.dom?.parentNode) return
-        const newElement = document.createElement("div")
-        newElement.append(...editor.view.dom.parentNode.childNodes)
-        editor.setOptions({ element: newElement })
-      } catch {
-        // do nothing
-      }
-    },
+    // unmount() {
+    //   if (!editor || editor.isDestroyed) return
+    //   try {
+    //     if (!editor.view?.dom?.parentNode) return
+    //     const newElement = document.createElement("div")
+    //     newElement.append(...editor.view.dom.parentNode.childNodes)
+    //     editor.setOptions({ element: newElement })
+    //   } catch {
+    //     // do nothing
+    //   }
+    // },
 
-    doAfterUnmount() { },
+    // doAfterUnmount() { },
 
     destroy() { editor?.destroy() },
     isDestroyed() { return !editor || editor.isDestroyed },
