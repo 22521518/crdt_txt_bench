@@ -1,0 +1,16 @@
+[
+  {
+    "run_th": 1,
+    "time": {
+      "minMs": 5120.306,
+      "maxMs": 5120.306
+    },
+    "memory": {
+      "heapUsedBeforeMB": 51.807,
+      "heapUsedAfterMB": 93.952,
+      "heapDeltaMB": 42.145,
+      "rssBeforeMB": 222.824,
+      "rssAfterMB": 365.105
+    }
+  }
+]

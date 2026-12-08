@@ -1,0 +1,23 @@
+{
+  "name": "@my/jsonjoy-tiptap",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@jsonjoy.com/collaborative-peritext": "^18.30.0",
+    "@jsonjoy.com/collaborative-prosemirror": "^18.30.0",
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "@workspace/_benchmark": "workspace:*",
+    "json-joy": "^18.30.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.5",
+    "jsdom": "^29.1.1"
+  }
+}

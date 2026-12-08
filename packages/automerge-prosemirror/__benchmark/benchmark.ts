@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 
 import { Repo, DocHandle } from "@automerge/automerge-repo"
-import { basicSchemaAdapter } from "../src/basicSchema"
-import { init } from "../src/index"
+import { basicSchemaAdapter, init } from "@automerge/prosemirror";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>");
 
@@ -67,7 +66,7 @@ const argv_iterations = process.argv.length > 5 ? process.argv[5] : '--iteration
 
 const start = Number(argv_start.split('=')[1])
 const end = Number(argv_end.split('=')[1]) > 0 ? Number(argv_end.split('=')[1]) : undefined
-const warmup = Math.max(Number(argv_warmup.split('=')[1]), 1)
+const warmup = Math.max(Number(argv_warmup.split('=')[1]), 0)
 const iterations = Math.max(Number(argv_iterations.split('=')[1]), 1)
 
 const NAME_FILE = 'automerge_prosemirror'

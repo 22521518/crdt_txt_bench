@@ -1,0 +1,22 @@
+{
+  "name": "bench-y-tiptap",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "@workspace/_benchmark": "workspace:*",
+    "@y/prosemirror": "^2.0.0-15",
+    "@y/y": "^14.0.0-rc.26"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.5",
+    "jsdom": "^29.1.1"
+  }
+}

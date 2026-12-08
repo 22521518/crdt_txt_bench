@@ -1,0 +1,17 @@
+{
+  "iterations": 1,
+  "time": {
+    "minMs": 2575.459,
+    "maxMs": 2575.459,
+    "meanMs": 2575.459,
+    "medianMs": 2575.459,
+    "percentile95Ms": 2575.459
+  },
+  "memory": {
+    "heapUsedBeforeMB": 52.173,
+    "heapUsedAfterMB": 342.435,
+    "heapDeltaMB": 290.262,
+    "rssBeforeMB": 223.711,
+    "rssAfterMB": 542.039
+  }
+}

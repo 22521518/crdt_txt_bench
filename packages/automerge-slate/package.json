@@ -1,0 +1,20 @@
+{
+  "name": "automerge-slate",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@automerge/automerge": "^3.1",
+    "@automerge/automerge-repo": "^2.1.0",
+    "@workspace/_benchmark": "workspace:*",
+    "slate": "^0.114.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.5",
+    "jsdom": "^29.1.1"
+  }
+}

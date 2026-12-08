@@ -1,0 +1,21 @@
+{
+  "name": "jsonjoy-slate",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@jsonjoy.com/collaborative-peritext": "^18.30.0",
+    "@jsonjoy.com/collaborative-slate": "^18.30.0",
+    "@workspace/_benchmark": "workspace:*",
+    "json-joy": "^18.30.0",
+    "slate": "^0.114.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.5",
+    "jsdom": "^29.1.1"
+  }
+}

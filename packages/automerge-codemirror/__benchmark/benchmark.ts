@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { EditorView } from "@codemirror/view"
 import { Repo, DocHandle } from "@automerge/automerge-repo"
 import { EditorState } from "@codemirror/state";
-import { automergeSyncPlugin } from "../src";
+import { automergeSyncPlugin } from "@automerge/automerge-codemirror";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true });
 
@@ -72,7 +72,7 @@ const argv_iterations = process.argv.length > 5 ? process.argv[5] : '--iteration
 
 const start = Number(argv_start.split('=')[1])
 const end = Number(argv_end.split('=')[1]) > 0 ? Number(argv_end.split('=')[1]) : undefined
-const warmup = Math.max(Number(argv_warmup.split('=')[1]), 1)
+const warmup = Math.max(Number(argv_warmup.split('=')[1]), 0)
 const iterations = Math.max(Number(argv_iterations.split('=')[1]), 1)
 
 const NAME_FILE = 'automerge-codemirror'
