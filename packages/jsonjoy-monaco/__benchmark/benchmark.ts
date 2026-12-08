@@ -163,15 +163,15 @@ function run_bench(dataset_path: string | URL) {
         applyPatch(editor, pos, delHere, insContent);
       }
     }
-    assert.equal(editor.getValue(), endContent);
+    assert.equal(editor.getValue(), endContent, `[${NAME_FILE}] Monaco editor getValue() differs from expected endContent`);
 
     const actual = model.view();
     if (!Array.isArray(actual)) {
-      assert.equal(actual, endContent, 'CRDT extension text differs from expected');
+      assert.equal(actual, endContent, `[${NAME_FILE}] JsonJoy CRDT model.view() string differs from expected endContent`);
       // throw new Error(`model.view() did not return an array\n ${actual}`); 
     } else {
       const actualText = actual.map((op: { insert: string }) => op.insert).join('');
-      assert.equal(actualText, endContent, 'CRDT extension text differs from expected');
+      assert.equal(actualText, endContent, `[${NAME_FILE}] JsonJoy CRDT model.view() delta text differs from expected endContent`);
     }
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

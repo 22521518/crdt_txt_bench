@@ -41,7 +41,7 @@ async function run_bench(dataset_path: string | URL) {
       }
     }
 
-    assert.equal(quill.getText(), endContent + '\n');
+    assert.equal(quill.getText(), endContent + '\n', `[${NAME_FILE}] Quill editor getText() differs from expected endContent + "\\n"`);
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);
   } finally {

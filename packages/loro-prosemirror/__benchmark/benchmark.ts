@@ -67,7 +67,7 @@ function run_bench(dataset_path: string | URL) {
       }
     }
 
-    assert.equal(getLoroText(doc), endContent);
+    assert.equal(getLoroText(doc), endContent, `[${NAME_FILE}] Loro doc text differs from expected endContent`);
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);
   } finally {

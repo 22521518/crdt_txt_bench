@@ -88,8 +88,8 @@ function run_bench(dataset_path: string | URL) {
 
       }
     }
-    assert.equal(editor.getValue(), endContent);
-    assert.equal(yText.toString(), endContent)
+    assert.equal(editor.getValue(), endContent, `[${NAME_FILE}] CodeMirror editor getValue() differs from expected endContent`);
+    assert.equal(yText.toString(), endContent, `[${NAME_FILE}] Yjs yText text differs from expected endContent`);
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);
   } finally {

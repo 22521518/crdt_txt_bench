@@ -85,8 +85,8 @@ function run_bench(dataset_path: string | URL) {
     }
 
     const finalContent = view.state.doc.textContent;
-    assert.equal(finalContent, endContent);
-    assert.equal(ytype.toString(), endContent);
+    assert.equal(finalContent, endContent, `[${NAME_FILE}] Tiptap editor textContent differs from expected endContent`);
+    assert.equal(ytype.toString(), endContent, `[${NAME_FILE}] Yjs ytype text differs from expected endContent`);
     return finalContent;
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

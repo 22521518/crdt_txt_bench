@@ -43,11 +43,11 @@ async function run_bench(dataset_path: string | URL) {
       }
     }
 
-    assert.equal(quill.getText(), endContent + '\n'); // because quill always have \n at the end, and idk why
+    assert.equal(quill.getText(), endContent + '\n', `[${NAME_FILE}] Quill editor getText() differs from expected endContent + "\\n"`); // because quill always have \n at the end, and idk why
     const actual = model.view();
-    if (!Array.isArray(actual)) { throw new Error('model.view() did not return an array'); }
+    if (!Array.isArray(actual)) { throw new Error(`[${NAME_FILE}] JsonJoy Quill model.view() did not return an array`); }
     const actualText = actual.map((op: { insert: string }) => op.insert).join('');
-    assert.equal(actualText, endContent, 'CRDT extension text differs from expected');
+    assert.equal(actualText, endContent, `[${NAME_FILE}] JsonJoy Quill model.view() delta text differs from expected endContent`);
 
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

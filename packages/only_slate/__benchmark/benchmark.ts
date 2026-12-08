@@ -62,7 +62,7 @@ function run_bench(dataset_path: string | URL) {
     }
 
     const finalContent = Editor.string(editor, []);
-    assert.equal(finalContent, endContent);
+    assert.equal(finalContent, endContent, `[${NAME_FILE}] Slate editor text differs from expected endContent`);
     return finalContent;
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

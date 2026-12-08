@@ -89,8 +89,8 @@ function run_bench(dataset_path: string | URL) {
     }
 
     const finalContent = Editor.string(editor, []);
-    assert.equal(finalContent, endContent);
-    assert.equal(handle.doc().text, endContent);
+    assert.equal(finalContent, endContent, `[${NAME_FILE}] Slate editor text differs from expected endContent`);
+    assert.equal(handle.doc().text, endContent, `[${NAME_FILE}] Automerge handle.doc().text differs from expected endContent`);
     return finalContent;
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

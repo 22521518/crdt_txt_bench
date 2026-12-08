@@ -5,7 +5,7 @@ import {
 } from "@workspace/_benchmark/index";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { createEditor, Editor, Node, Transforms, type BaseEditor } from "slate";
+import { createEditor, Descendant, Editor, Node, Transforms, type BaseEditor } from "slate";
 import * as Y from "yjs";
 import {
   withYjs,
@@ -13,6 +13,7 @@ import {
   slateNodesToInsertDelta,
   yTextToSlateElement,
 } from "@slate-yjs/core";
+import { mkdir, writeFile } from "node:fs/promises";
 
 type CustomElement = { type: "paragraph"; children: CustomText[] };
 type CustomText = { text: string };
@@ -33,7 +34,7 @@ Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, co
 Object.defineProperty(globalThis, "MutationObserver", { value: dom.window.MutationObserver, configurable: true });
 
 let glob_count = 0;
-function run_bench(dataset_path: string | URL) {
+async function run_bench(dataset_path: string | URL) {
   const { startContent, endContent, txns } = parse_sequential_joseph(dataset_path);
   console.log("Start running y-slate", typeof dataset_path === 'string' ? dataset_path : dataset_path.pathname, " ", glob_count++);
 
@@ -74,9 +75,15 @@ function run_bench(dataset_path: string | URL) {
       }
     }
 
-    const finalContent = Editor.string(editor, []);
-    assert.equal(finalContent, endContent);
-    assert.equal(Node.string(yTextToSlateElement(sharedType)), endContent);
+    let finalContent = Node.string(editor);
+    const serialize = (nodes: Node[]) => nodes.map(n => Node.string(n)).join('\n')
+
+    finalContent = serialize(editor.children)
+    // await mkdir("D:\\Code\\vsc_tsjs_profile\\crdt_txt_bench\\duumy", { recursive: true });
+    // await writeFile("D:\\Code\\vsc_tsjs_profile\\crdt_txt_bench\\duumy\\out.json", JSON.stringify(editor, null, 2), "utf-8");
+
+    assert.equal(finalContent, endContent, `[${NAME_FILE}] Slate editor text differs from expected endContent`);
+    assert.equal(Node.string(yTextToSlateElement(sharedType)), endContent, `[${NAME_FILE}] Yjs sharedType text differs from expected endContent`);
     return finalContent;
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);
@@ -85,6 +92,10 @@ function run_bench(dataset_path: string | URL) {
     ydoc.destroy();
   }
 }
+
+// function getSlateContent(editorOrNode: Editor | Descendant) {
+//   if (editorOrNode.children.length === 0)
+// }
 
 const argv_start = process.argv.length > 2 ? process.argv[2] : '--start=0';
 const argv_end = process.argv.length > 3 ? process.argv[3] : '--end=-1';

@@ -64,8 +64,8 @@ function run_bench(dataset_path: string | URL) {
       }
     }
 
-    assert.equal(view.state.doc.textContent, endContent);
-    assert.equal(ytype.toString(), endContent);
+    assert.equal(view.state.doc.textContent, endContent, `[${NAME_FILE}] ProseMirror editor textContent differs from expected endContent`);
+    assert.equal(ytype.toString(), endContent, `[${NAME_FILE}] Yjs ytype text differs from expected endContent`);
     return view.state.doc.textContent;
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

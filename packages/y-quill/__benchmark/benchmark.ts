@@ -44,8 +44,8 @@ function run_bench(dataset_path: string | URL) {
       }
     }
 
-    assert.equal(quill.getText(), endContent + '\n'); // because quill always have \n at the end, and idk ưhy 
-    assert.equal(ytext.toString(), endContent); // because quill always have \n at the end, and idk ưhy 
+    assert.equal(quill.getText(), endContent + '\n', `[${NAME_FILE}] Quill editor getText() differs from expected endContent + "\\n"`); // because quill always have \n at the end, and idk ưhy 
+    assert.equal(ytext.toString(), endContent, `[${NAME_FILE}] Yjs ytext text differs from expected endContent`); // because quill always have \n at the end, and idk ưhy 
 
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);

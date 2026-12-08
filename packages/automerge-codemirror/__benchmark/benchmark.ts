@@ -55,8 +55,8 @@ function run_bench(dataset_path: string | URL) {
         view.dispatch({ changes: { from, to: to, insert: insContent } });
       }
     }
-    assert.equal(view.state.doc.toString(), endContent);
-    assert.equal(handler.doc().text, endContent);
+    assert.equal(view.state.doc.toString(), endContent, `[${NAME_FILE}] CodeMirror editor doc text differs from expected endContent`);
+    assert.equal(handler.doc().text, endContent, `[${NAME_FILE}] Automerge handler.doc().text differs from expected endContent`);
   } catch (err) {
     console.error(`${NAME_FILE} document mismatch:`, err);
   } finally {

@@ -69,14 +69,14 @@ function run_bench(dataset_path: string | URL) {
     }
 
     const finalContent = view.state.doc.textContent;
-    assert.equal(finalContent, endContent);
+    assert.equal(finalContent, endContent, `[${NAME_FILE}] ProseMirror editor textContent differs from expected endContent`);
     const actual = model.view();
     if (!Array.isArray(actual)) {
-      assert.equal(actual, '\n' + endContent, 'CRDT extension text differs from expected');
+      assert.equal(actual, '\n' + endContent, `[${NAME_FILE}] JsonJoy Peritext model.view() string differs from expected "\\n" + endContent`);
       // throw new Error(`model.view() did not return an array\n ${actual}`); 
     } else {
       const actualText = actual.map((op: { insert: string }) => op.insert).join('');
-      assert.equal(actualText, endContent, 'CRDT extension text differs from expected');
+      assert.equal(actualText, endContent, `[${NAME_FILE}] JsonJoy Peritext model.view() delta text differs from expected endContent`);
     }
 
     return finalContent;
