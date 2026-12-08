@@ -1,8 +1,6 @@
 import React from 'react'
 import type { RichTextAdapter } from '@/adapters/richtext-adapter'
 import { useRichTextSingleton } from '../hooks/richtext-singleton'
-import { ProseMirror } from '@handlewithcare/react-prosemirror'
-import ProsesMirrorInternalBridge from '@/components/richtext/prosemirror-bridge/ProsesMirrorInternalBridge'
 
 export interface RichTextContextValue {
   editor: RichTextAdapter | null
@@ -24,18 +22,11 @@ export interface RichTextProviderProps {
  */
 export function RichTextProvider({ children }: RichTextProviderProps) {
   const editor = useRichTextSingleton()
-  const pmViewRef = React.useRef<any>(null);
 
   React.useEffect(() => () => editor?.destroy(), [])
   return (
     <RichTextContext.Provider value={{ editor }}>
-    {children}
-    {editor?.engine === 'prosemirror' 
-      && (<ProseMirror /* initialization props */>
-        <ProsesMirrorInternalBridge onStateChange={(view) => { pmViewRef.current = view; }}  />
-      </ProseMirror>) 
-    }
-    {/* : (children) */}
+      {children}
     </RichTextContext.Provider>
   )
 }

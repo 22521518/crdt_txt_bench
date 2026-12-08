@@ -5,12 +5,18 @@ import { Editor, type EditorOptions } from "@tiptap/react"
 // import { handleMobileEnter } from "./handle-mobile-enter"
 // const mobileEnterPluginKey = new PluginKey("reactMobileEnter")
 import type { RichTextEditorFactory, EditorFactoryOptions } from "@/adapters/richtext-factory"
-import { type RichTextAdapter, type SupportedEngineType } from "@/adapters/richtext-adapter"
+import {
+  RichTextAdapter,
+  type RichTextEngineAdapter,
+  type RichTextEventMap,
+  type SupportedEngineType,
+} from "@/adapters/richtext-adapter"
 import { TiptapTransaction } from "./tiptap-transaction"
 
 import defaultContent from "./data/content.json"
 import { RichTextSingleton } from "@/hooks/richtext-singleton"
 import { getDefaultExtensions } from "../_tiptaps"
+import { EventEmitter } from "@/libs/event-emitter"
 
 
 type TiptapEditorOptions = Partial<Omit<EditorOptions, "content">> & EditorFactoryOptions
@@ -28,191 +34,216 @@ export function getDefaultEditorProps() {
 }
 
 /**
- * Wraps a Tiptap Editor instance into a standardized RichTextWrapper.
+ * Wraps a Tiptap Editor instance into a RichTextEngineAdapter for the RichTextAdapter facade.
  */
+class TiptapAdapter implements RichTextEngineAdapter {
+  get engine(): SupportedEngineType { return 'tiptap' }
+  get editor() { return this.internalEditor }
 
-// class TiptapAdapter extends RichTextAdapter {
-//   // private callbacks: { [key: string]: Array<(...args: any[]) => void> } = {}
-//   get engine(): SupportedEngineType { return 'tiptap' }
-//   get editor() { return this.internalEditor }
-//   constructor(private readonly internalEditor: Editor | null) { super() }
-// }
+  constructor(private readonly internalEditor: Editor | null) {}
+
+  createTransaction() {
+    if (!this.internalEditor) throw new Error("The tiptap editor is not initialized yet!")
+    return new TiptapTransaction(this.internalEditor)
+  }
+
+  isExtensionAvailable(extensionNames: string | string[]) {
+    if (!this.internalEditor) return false
+    const names = Array.isArray(extensionNames) ? extensionNames : [extensionNames]
+    const found = names.some((name) => this.internalEditor!.extensionManager.extensions.some((ext) => ext.name === name))
+    if (!found) console.warn(`None of the extensions [${names.join(", ")}] were found in the editor schema. Ensure they are included in the editor configuration.`)
+    return found
+  }
+
+  isFocus() { return this.internalEditor && this.internalEditor.view ? this.internalEditor.view.hasFocus() : false }
+  isEditable() { return this.internalEditor?.isEditable ?? false }
+
+  isNodeTypeSelected(types: string[]) {
+    if (!this.internalEditor || !this.internalEditor.state.selection) return false
+    if (this.internalEditor.state.selection.empty) return false
+    const selection = this.internalEditor.state.selection
+    if (selection instanceof NodeSelection) return selection.node ? types.includes(selection.node.type.name) : false
+    return false
+  }
+
+  isNodeTypeInSchema(typeName: string) { return this.internalEditor?.schema ? !!this.internalEditor.schema.spec.nodes.get(typeName) : false }
+  isMarkInSchema(markName: string) { return this.internalEditor?.schema ? !!this.internalEditor.schema.spec.marks.get(markName) : false }
+  isNodeTypeActive(name: string | null, attributes?: {}) { return (name ? this.internalEditor?.isActive(name, attributes) : this.internalEditor?.isActive(attributes ?? {})) ?? false }
+  isMarkActive(name: string | null, attributes?: {}) { return (name ? this.internalEditor?.isActive(name, attributes) : this.internalEditor?.isActive(attributes ?? {})) ?? false }
+
+  findNodePosition(node: any) {
+    if (!this.internalEditor || !this.internalEditor.state?.doc) return null
+    if (node === undefined || node === null) return null
+    let foundPos = -1
+    let foundNode: Node | null = null
+
+    this.internalEditor.state.doc.descendants((currentNode, pos) => {
+      if (currentNode === node) {
+        foundPos = pos
+        foundNode = currentNode
+        return false
+      }
+      return true
+    })
+
+    if (foundPos !== -1 && foundNode !== null) return foundPos
+    return null
+  }
+
+  getSelectionMarkTypeList() { return this.internalEditor?.state.storedMarks ?? [] }
+  getMarkTypeInSchema(markName: string) { return this.internalEditor?.schema.marks[markName] }
+  getSelectionAttributes(typeOrName: string | any) {
+    if (!this.internalEditor) return {}
+    const schemaType = getSchemaTypeNameByName(
+      typeof typeOrName === "string" ? typeOrName : typeOrName.name,
+      this.internalEditor.state.schema
+    )
+    if (schemaType === "node") return getSelectionNodeTypeAttributes(this.internalEditor, typeOrName)
+    if (schemaType === "mark") return getSelectionMarkAttributes(this.internalEditor, typeOrName)
+    return {}
+  }
+
+  getSelectionType() {
+    if (this.internalEditor?.view?.state?.selection instanceof TextSelection) return "inline"
+    if (this.internalEditor?.view?.state?.selection instanceof NodeSelection) return "block"
+    if (this.internalEditor?.view?.state?.selection instanceof AllSelection) return "block"
+    return "unknown"
+  }
+  getSelectionNodes() {
+    if (this.internalEditor?.view?.state?.selection instanceof NodeSelection) return createRichTextNodeWrapper(this.internalEditor.view.state.selection.node)
+    return { getChildren() { return [] }, getLength() { return 0 } }
+  }
+
+  isMarkSetable(markName: string | any) { return this.internalEditor?.can().setMark(markName) ?? false }
+  isNodeSetable(nodeName: string | any, attributes?: {}) { return this.internalEditor?.can().setNode(nodeName, attributes) ?? false }
+  // toggleSelectionWithMark(markName: string | any, attributes?: {}) { return this.internalEditor?.chain().focus().toggleMark(markName, attributes).run() ?? false }
+
+  getSelection() {
+    if (!this.internalEditor) return { from: 0, to: 0, isEmpty: true, $anchor: null }
+    const { from, to, empty, $anchor } = this.internalEditor.state.selection
+    return { from, to, isEmpty: empty, $anchor }
+  }
+  getCursorCoord() {
+    if (!this.internalEditor || !this.isFocus() || !this.internalEditor.view) { return { left: 0, right: 0, top: 0, bottom: 0 } }
+    return this.internalEditor.view.coordsAtPos(this.internalEditor.state.selection.from)
+  }
+
+  createNode(pos: number, atNode?: any) { return NodeSelection.create(atNode ?? this.internalEditor?.state.doc, pos) }
+
+  undoable() { return this.internalEditor?.can().undo() ?? false }
+  redoable() { return this.internalEditor?.can().redo() ?? false }
+  undo() { return this.internalEditor?.chain().focus().undo().run() ?? false }
+  redo() { return this.internalEditor?.chain().focus().redo().run() ?? false }
+
+  getHTML() { return this.internalEditor?.getHTML() ?? "" }
+  setContentFromHTML(htmlContent: string) { this.internalEditor?.commands.setContent(htmlContent) }
+  getInternalContent() { return this.internalEditor?.getJSON() ?? { type: "doc", content: [] } }
+  setInternalContent(content: any) { this.internalEditor?.commands.setContent(content) }
+
+  // doBeforeMount() { }
+  // mount(element: HTMLElement) {
+  //   if (!this.internalEditor || this.internalEditor.isDestroyed) return
+  //   if (this.internalEditor.view?.dom?.parentNode) {
+  //     element.append(...this.internalEditor.view.dom.parentNode.childNodes)
+  //     this.internalEditor.setOptions({ element })
+  //     this.internalEditor.createNodeViews()
+  //   } else {
+  //     this.internalEditor.mount(element)
+  //   }
+  // }
+
+  // doAfterMount() {
+  //   if (!this.internalEditor || this.internalEditor.isDestroyed) return
+  //   this.internalEditor.registerPlugin(
+  //     new Plugin({
+  //       key: mobileEnterPluginKey,
+  //       props: { handleDOMEvents: { beforeinput: (_view, event) => handleMobileEnter(this.internalEditor, event) } },
+  //     })
+  //   )
+  // }
+
+  // doBeforeUnmount() {
+  //   if (!this.internalEditor?.isDestroyed) {
+  //     this.internalEditor?.unregisterPlugin(mobileEnterPluginKey)
+  //     this.internalEditor?.view?.setProps({ nodeViews: {} })
+  //   }
+  // }
+
+  // unmount() {
+  //   if (!this.internalEditor || this.internalEditor.isDestroyed) return
+  //   try {
+  //     if (!this.internalEditor.view?.dom?.parentNode) return
+  //     const newElement = document.createElement("div")
+  //     newElement.append(...this.internalEditor.view.dom.parentNode.childNodes)
+  //     this.internalEditor.setOptions({ element: newElement })
+  //   } catch {
+  //     // do nothing
+  //   }
+  // }
+
+  // doAfterUnmount() { }
+
+  destroy() { this.internalEditor?.destroy() }
+  isDestroyed() { return !this.internalEditor || this.internalEditor.isDestroyed }
+}
 
 const createTiptapRichTextAdapter = (
-  editor: Editor | null
+  editor: Editor | null,
+  eventBus?: EventEmitter<RichTextEventMap>,
 ): RichTextAdapter => {
-  return {
-    editor: editor,
-    engine: 'tiptap',
-    createTransaction() {
-      if (!editor) throw new Error("The tiptap editor is not initialized yet!")
-      return new TiptapTransaction(editor)
-    },
-
-    isExtensionAvailable(extensionNames: string | string[]) {
-      if (!editor) return false
-      const names = Array.isArray(extensionNames) ? extensionNames : [extensionNames]
-      const found = names.some((name) => editor.extensionManager.extensions.some((ext) => ext.name === name))
-      if (!found) console.warn(`None of the extensions [${names.join(", ")}] were found in the editor schema. Ensure they are included in the editor configuration.`)
-      return found
-    },
-
-    isFocus() { return editor && editor.view ? editor.view.hasFocus() : false; },
-    isEditable() { return editor?.isEditable ?? false },
-
-    isNodeTypeSelected(types: string[]) {
-      if (!editor || !editor.state.selection) return false
-      if (editor.state.selection.empty) return false
-      const selection = editor.state.selection
-      if (selection instanceof NodeSelection) return selection.node ? types.includes(selection.node.type.name) : false
-      return false
-    },
-
-    isNodeTypeInSchema(typeName: string) { return editor?.schema ? !!editor.schema.spec.nodes.get(typeName) : false },
-    isMarkInSchema(markName: string) { return editor?.schema ? !!editor.schema.spec.marks.get(markName) : false },
-    isNodeTypeActive(name: string | null, attributes?: {}) { return (name ? editor?.isActive(name, attributes) : editor?.isActive(attributes ?? {})) ?? false },
-    isMarkActive(name: string | null, attributes?: {}) { return (name ? editor?.isActive(name, attributes) : editor?.isActive(attributes ?? {})) ?? false },
-
-    findNodePosition(node: any) {
-      if (!editor || !editor.state?.doc) return null
-      if (node === undefined || node === null) return null
-      let foundPos = -1
-      let foundNode: Node | null = null
-
-      editor.state.doc.descendants((currentNode, pos) => {
-        if (currentNode === node) {
-          foundPos = pos
-          foundNode = currentNode
-          return false
-        }
-        return true
-      })
-
-      if (foundPos !== -1 && foundNode !== null) return foundPos
-      return null
-    },
-
-    getSelectionMarkTypeList() { return editor?.state.storedMarks ?? [] },
-    getMarkTypeInSchema(markName: string) { return editor?.schema.marks[markName] },
-    getSelectionAttributes(typeOrName: string | any) {
-      if (!editor) return {}
-      const schemaType = getSchemaTypeNameByName(
-        typeof typeOrName === "string" ? typeOrName : typeOrName.name,
-        editor.state.schema
-      )
-      if (schemaType === "node") return getSelectionNodeTypeAttributes(editor, typeOrName)
-      if (schemaType === "mark") return getSelectionMarkAttributes(editor, typeOrName)
-      return {}
-    },
-
-    getSelectionType() {
-      if (editor?.view?.state?.selection instanceof TextSelection) return "inline"
-      if (editor?.view?.state?.selection instanceof NodeSelection) return "block"
-      if (editor?.view?.state?.selection instanceof AllSelection) return "block"
-      return "unknown"
-    },
-    getSelectionNodes() {
-      if (editor?.view?.state?.selection instanceof NodeSelection) return createRichTextNodeWrapper(editor.view.state.selection.node)
-      return { getChildren() { return [] }, getLength() { return 0 } }
-    },
-
-    isMarkSetable(markName: string | any) { return editor?.can().setMark(markName) ?? false },
-    isNodeSetable(nodeName: string | any, attributes?: {}) { return editor?.can().setNode(nodeName, attributes) ?? false },
-    // toggleSelectionWithMark(markName: string | any, attributes?: {}) { return editor?.chain().focus().toggleMark(markName, attributes).run() ?? false },
-
-    getSelection() {
-      if (!editor) return { from: 0, to: 0, isEmpty: true, $anchor: null }
-      const { from, to, empty, $anchor } = editor.state.selection
-      return { from, to, isEmpty: empty, $anchor }
-    },
-    getCursorCoord() {
-      if (!editor || !this.isFocus() || !editor.view) { return { left: 0, right: 0, top: 0, bottom: 0 } }
-      return editor.view.coordsAtPos(editor.state.selection.from)
-    },
-
-    createNode(pos: number, atNode?: any) { return NodeSelection.create(atNode ?? editor?.state.doc, pos) },
-
-    undoable() { return editor?.can().undo() ?? false },
-    redoable() { return editor?.can().redo() ?? false },
-    undo() { return editor?.chain().focus().undo().run() ?? false },
-    redo() { return editor?.chain().focus().redo().run() ?? false },
-
-    getHTML() { return editor?.getHTML() ?? "" },
-    setContentFromHTML(htmlContent: string) { editor?.commands.setContent(htmlContent) },
-    getInternalContent() { return editor?.getJSON() ?? { type: "doc", content: [] } },
-    setInternalContent(content: any) { editor?.commands.setContent(content) },
-
-    on(event: string, callback: (...args: any[]) => void) { editor?.on(event as any, callback) },
-    off(event: string, callback: (...args: any[]) => void) { editor?.off(event as any, callback) },
-
-    // doBeforeMount() { },
-    // mount(element: HTMLElement) {
-    //   if (!editor || editor.isDestroyed) return
-    //   if (editor.view?.dom?.parentNode) {
-    //     element.append(...editor.view.dom.parentNode.childNodes)
-    //     editor.setOptions({ element })
-    //     editor.createNodeViews()
-    //   } else {
-    //     editor.mount(element)
-    //   }
-    // },
-
-    // doAfterMount() {
-    //   if (!editor || editor.isDestroyed) return
-    //   editor.registerPlugin(
-    //     new Plugin({
-    //       key: mobileEnterPluginKey,
-    //       props: { handleDOMEvents: { beforeinput: (_view, event) => handleMobileEnter(editor, event) } },
-    //     })
-    //   )
-    // },
-
-    // doBeforeUnmount() {
-    //   if (!editor?.isDestroyed) {
-    //     editor?.unregisterPlugin(mobileEnterPluginKey)
-    //     editor?.view?.setProps({ nodeViews: {} })
-    //   }
-    // },
-
-    // unmount() {
-    //   if (!editor || editor.isDestroyed) return
-    //   try {
-    //     if (!editor.view?.dom?.parentNode) return
-    //     const newElement = document.createElement("div")
-    //     newElement.append(...editor.view.dom.parentNode.childNodes)
-    //     editor.setOptions({ element: newElement })
-    //   } catch {
-    //     // do nothing
-    //   }
-    // },
-
-    // doAfterUnmount() { },
-
-    destroy() { editor?.destroy() },
-    isDestroyed() { return !editor || editor.isDestroyed },
-  }
+  return new RichTextAdapter(new TiptapAdapter(editor), eventBus)
 }
 
 /**
- * Factory method to instantiate a Tiptap editor wrapped in RichTextWrapper.
+ * Factory method to instantiate a Tiptap editor wrapped in the RichTextAdapter facade.
  */
 export const createTiptapEditorAdapter = (options?: TiptapEditorOptions): { editor: Editor, adapter: RichTextAdapter } => {
-  // console.log(options?.initialContent)
+  const eventBus = options?.eventBus ?? new EventEmitter<RichTextEventMap>()
+  const { eventBus: _ignoredEventBus, initialContent, ...editorOptions } = options ?? {}
+
   const editor = new Editor({
-    extensions: options?.extensions ?? getDefaultExtensions(),
-    content: options?.initialContent ?? defaultContent,
+    extensions: editorOptions.extensions ?? getDefaultExtensions(),
+    content: initialContent ?? defaultContent,
+    ...editorOptions,
     editorProps: {
       ...getDefaultEditorProps(),
-      ...options?.editorProps,
+      ...editorOptions.editorProps,
       attributes: {
         ...getDefaultEditorProps().attributes,
-        ...options?.editorProps?.attributes,
+        ...editorOptions.editorProps?.attributes,
       },
     },
-    ...options,
+    onCreate: (props) => {
+      editorOptions.onCreate?.(props)
+      eventBus.emit("create", { editor: props.editor })
+    },
+    onUpdate: (props) => {
+      editorOptions.onUpdate?.(props)
+      eventBus.emit("update", { editor: props.editor, transaction: props.transaction })
+    },
+    onSelectionUpdate: (props) => {
+      editorOptions.onSelectionUpdate?.(props)
+      eventBus.emit("selectionUpdate", { editor: props.editor, transaction: props.transaction })
+    },
+    onTransaction: (props) => {
+      editorOptions.onTransaction?.(props)
+      eventBus.emit("transaction", { editor: props.editor, transaction: props.transaction })
+    },
+    onFocus: (props) => {
+      editorOptions.onFocus?.(props)
+      eventBus.emit("focus", { editor: props.editor, event: props.event })
+    },
+    onBlur: (props) => {
+      editorOptions.onBlur?.(props)
+      eventBus.emit("blur", { editor: props.editor, event: props.event })
+    },
+    onDestroy: () => {
+      editorOptions.onDestroy?.()
+      eventBus.emit("destroy")
+    },
   })
 
-  const adapter = createTiptapRichTextAdapter(editor)
+  const adapter = createTiptapRichTextAdapter(editor, eventBus)
 
   // if (options?.setAsSingleton) {
   //   RichTextSingleton.setInstance(adapter)

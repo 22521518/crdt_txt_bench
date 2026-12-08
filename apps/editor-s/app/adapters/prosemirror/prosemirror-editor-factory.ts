@@ -7,7 +7,12 @@ import { history, redo, undo } from 'prosemirror-history'
 
 
 import type { EditorFactoryOptions } from "@/adapters/richtext-factory"
-import { type RichTextAdapter, type SupportedEngineType } from "@/adapters/richtext-adapter"
+import {
+  RichTextAdapter,
+  type RichTextEngineAdapter,
+  type RichTextEventMap,
+  type SupportedEngineType,
+} from "@/adapters/richtext-adapter"
 import type { Content, RichTextTransaction } from "@/adapters/richtext-transaction"
 import { createDocument, createNodeFromContent, isProseMirrorContent } from "./document.util"
 import type { EditorCursorCoord } from "@/hooks/tiptap-legacy/use-cursor-visibility"
@@ -26,20 +31,22 @@ type ProsemirrorEditorOptions = EditorFactoryOptions & {
  * Factory method to instantiate a Prosemirror editor wrapped in RichTextWrapper.
  */
 export const createProsemirrorEditor = (options?: ProsemirrorEditorOptions): { editor: EditorState, adapter: RichTextAdapter } => {
+  const eventBus = options?.eventBus ?? new EventEmitter<RichTextEventMap>()
   const { schema: tiptapSchema, plugins: tiptapPlugins } = getProsemirrorPropsFromTiptapLegacy()
   // because the fallback when create docs disable the collab extension so the prosemirro-model have to be reset
   const { doc: initialDoc, newSchema, newPlugins } = createProsemirrorDocument(options?.initialContent, tiptapSchema, tiptapPlugins)
   const state = EditorState.create({ doc: initialDoc, schema: newSchema, plugins: [...newPlugins, reactKeys()] });
-  const adapter = createRichTextWrapper(state)
+  const adapter = createRichTextWrapper(state, eventBus)
+  eventBus.emit("create", { editor: state })
   return { editor: state, adapter }
 }
 
 
 /**
- * Wraps a ProseMirror Editor instance into a standardized RichTextAdapter.
+ * Wraps a ProseMirror Editor instance into a RichTextEngineAdapter for the RichTextAdapter facade.
  */
 
-class ProseMirrorAdapter extends EventEmitter<any> implements RichTextAdapter {
+class ProseMirrorAdapter implements RichTextEngineAdapter {
   // private callbacks: { [key: string]: Array<(...args: any[]) => void> } = {}
   private internalEditorView: EditorView | null = null
   private supportedExtensions: string[]
@@ -47,12 +54,18 @@ class ProseMirrorAdapter extends EventEmitter<any> implements RichTextAdapter {
   get editor() { return this.internalEditorState }
 
   constructor(
-    private internalEditorState: EditorState | null // initialize with the state constructor, but this will change during editing based on view manipulation
+    private internalEditorState: EditorState | null, // initialize with the state constructor, but this will change during editing based on view manipulation
+    private readonly eventBus?: EventEmitter<RichTextEventMap>,
   ) {
-    super(); this.supportedExtensions = ["textAlign"]
+    this.supportedExtensions = ["textAlign"]
   }
 
-  updateEditor(props: any) { this.internalEditorView = props, this.internalEditorState = this.internalEditorView?.state ?? null }
+  updateEditor(props: any) {
+    this.internalEditorView = props
+    this.internalEditorState = this.internalEditorView?.state ?? null
+    this.eventBus?.emit("transaction", { editor: this.internalEditorState })
+    this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState })
+  }
   createTransaction(): RichTextTransaction {
     if (!this.internalEditorView) throw new Error("The prosemirror editor view is not initialized yet!")
     return new ProseMirrorTransaction(this.internalEditorView)
@@ -186,8 +199,11 @@ class ProseMirrorAdapter extends EventEmitter<any> implements RichTextAdapter {
   }
 }
 
-const createRichTextWrapper = (editorState: EditorState): RichTextAdapter => {
-  return new ProseMirrorAdapter(editorState)
+const createRichTextWrapper = (
+  editorState: EditorState,
+  eventBus: EventEmitter<RichTextEventMap> = new EventEmitter<RichTextEventMap>(),
+): RichTextAdapter => {
+  return new RichTextAdapter(new ProseMirrorAdapter(editorState, eventBus), eventBus)
 }
 
 // due to the injected content will break the inner model of prosemirror (handling content even if the node/mark is not defined in the content) 

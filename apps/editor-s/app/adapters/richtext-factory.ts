@@ -1,7 +1,9 @@
-import type { RichTextAdapter } from "./richtext-adapter"
+import type { RichTextAdapter, RichTextEventMap } from "./richtext-adapter"
+import type { EventEmitter } from "@/libs/event-emitter"
 
 export interface EditorFactoryOptions {
   initialContent?: any
+  eventBus?: EventEmitter<RichTextEventMap>
   [key: string]: any
 }
 
