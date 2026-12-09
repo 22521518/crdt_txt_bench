@@ -1,6 +1,7 @@
 import type { EditorCursorCoord } from "@/hooks/tiptap-legacy/use-cursor-visibility"
-import { Editor as TiptapEditor } from "@tiptap/react"
-import { EditorState as ProseMirrorEditor } from "prosemirror-state"
+import type { Editor as TiptapEditor } from "@tiptap/react"
+import type { EditorState as ProseMirrorEditor } from "prosemirror-state"
+import type { Editor as SlateEditor } from "slate"
 import type { RichTextTransaction } from "./richtext-transaction"
 import {
   EventEmitter,
@@ -46,7 +47,7 @@ export interface RichTextEventMap {
  * Engine adapters focus solely on editor operations; pub-sub and hooks live in RichTextAdapter + EventEmitter.
  */
 export interface RichTextEngineAdapter {
-  get editor(): ProseMirrorEditor | TiptapEditor | null
+  get editor(): ProseMirrorEditor | TiptapEditor | SlateEditor | null
   get engine(): SupportedEngineType
   updateEditor?: (props: any) => void /** Such library like prosemirror handle view DOM and state in seperated lifecycle so need this */
   /** The underlying editor engine instance (e.g., Tiptap Editor, ProseMirror EditorState, etc.) */
@@ -113,7 +114,7 @@ export class RichTextAdapter {
 
   /** Shared Pub-Sub Broker used to attach hooks and proxy modules without modifying adapter source. */
   get eventBus(): EventEmitter<RichTextEventMap> { return this.bus }
-  get editor(): ProseMirrorEditor | TiptapEditor | null { return this.engineAdapter.editor }
+  get editor(): ProseMirrorEditor | TiptapEditor | SlateEditor | null { return this.engineAdapter.editor }
   get engine(): SupportedEngineType { return this.engineAdapter.engine }
 
   updateEditor(props: any): void {

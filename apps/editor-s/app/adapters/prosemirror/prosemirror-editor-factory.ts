@@ -1,9 +1,13 @@
 import type { EditorView } from "prosemirror-view"
-import { Fragment, type Node, type Schema } from "prosemirror-model"
+import { type Node, type Schema } from "prosemirror-model"
 import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, Transaction } from "prosemirror-state"
-import { setBlockType } from "prosemirror-commands"
+import { baseKeymap, chainCommands, setBlockType, toggleMark } from "prosemirror-commands"
 import { reactKeys } from "@handlewithcare/react-prosemirror"
-import { history, redo, undo } from 'prosemirror-history'
+import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
+import { keymap } from "@tiptap/pm/keymap"
+import { liftListItem, sinkListItem, splitListItem } from "@tiptap/pm/schema-list"
+import { dropCursor } from "@tiptap/pm/dropcursor"
+import { gapCursor } from "@tiptap/pm/gapcursor"
 
 
 import type { EditorFactoryOptions } from "@/adapters/richtext-factory"
@@ -14,7 +18,7 @@ import {
   type SupportedEngineType,
 } from "@/adapters/richtext-adapter"
 import type { Content, RichTextTransaction } from "@/adapters/richtext-transaction"
-import { createDocument, createNodeFromContent, isProseMirrorContent } from "./document.util"
+import { createDocument } from "./document.util"
 import type { EditorCursorCoord } from "@/hooks/tiptap-legacy/use-cursor-visibility"
 import { ProseMirrorTransaction } from "./prosemirror-transaction"
 import { getProsemirrorPropsFromTiptapLegacy } from "../_tiptaps"
@@ -32,10 +36,11 @@ type ProsemirrorEditorOptions = EditorFactoryOptions & {
  */
 export const createProsemirrorEditor = (options?: ProsemirrorEditorOptions): { editor: EditorState, adapter: RichTextAdapter } => {
   const eventBus = options?.eventBus ?? new EventEmitter<RichTextEventMap>()
-  const { schema: tiptapSchema, plugins: tiptapPlugins } = getProsemirrorPropsFromTiptapLegacy()
+  const { schema: tiptapSchema } = getProsemirrorPropsFromTiptapLegacy()
   // because the fallback when create docs disable the collab extension so the prosemirro-model have to be reset
-  const { doc: initialDoc, newSchema, newPlugins } = createProsemirrorDocument(options?.initialContent, tiptapSchema, tiptapPlugins)
-  const state = EditorState.create({ doc: initialDoc, schema: newSchema, plugins: [...newPlugins, reactKeys()] });
+  const { doc: initialDoc, newSchema } = createProsemirrorDocument(options?.initialContent, tiptapSchema, [])
+  const plugins = createStandaloneProsemirrorPlugins(newSchema)
+  const state = EditorState.create({ doc: initialDoc, schema: newSchema, plugins });
   const adapter = createRichTextWrapper(state, eventBus)
   eventBus.emit("create", { editor: state })
   return { editor: state, adapter }
@@ -159,21 +164,39 @@ class ProseMirrorAdapter implements RichTextEngineAdapter {
 
   createNode(pos: number, atNode?: any) { return NodeSelection.create(atNode ?? this.internalEditorView?.state.doc, pos) }
 
-  undoable() { return false; }
-  redoable() { return false; }
+  undoable() { return this.internalEditorView ? undoDepth(this.internalEditorView.state) > 0 : false }
+  redoable() { return this.internalEditorView ? redoDepth(this.internalEditorView.state) > 0 : false }
   undo() { if (!this.internalEditorView) return false; return undo(this.internalEditorView.state, this.internalEditorView.dispatch) }
-  redo() { if (!this.internalEditorView) return false; return undo(this.internalEditorView.state, this.internalEditorView.dispatch) }
+  redo() { if (!this.internalEditorView) return false; return redo(this.internalEditorView.state, this.internalEditorView.dispatch) }
 
 
-  getHTML() { return this.internalEditorView ? getHTMLFromFragment(this.internalEditorView?.state.doc.content, this.internalEditorView?.state.schema) : "" }
-  setContentFromHTML(htmlContent: string) {
-    if (!this.internalEditorView) return
-    this.insertContentAtPosition({ from: 0, to: this.internalEditorView.state.tr.doc.content.size }, htmlContent)
+  getHTML() {
+    const state = this.internalEditorView?.state ?? this.internalEditorState
+    return state ? getHTMLFromFragment(state.doc.content, state.schema) : ""
   }
-  getInternalContent() { return this.internalEditorView?.state.doc.toJSON() }
+  setContentFromHTML(htmlContent: string) {
+    if (this.internalEditorView) {
+      this.insertContentAtPosition({ from: 0, to: this.internalEditorView.state.tr.doc.content.size }, htmlContent)
+      return
+    }
+    if (!this.internalEditorState) return
+    const nextDoc = createDocument(htmlContent, this.internalEditorState.schema, {}, { errorOnInvalidContent: false })
+    const tr = this.internalEditorState.tr.replaceWith(0, this.internalEditorState.doc.content.size, nextDoc.content)
+    this.internalEditorState = this.internalEditorState.apply(tr)
+  }
+  getInternalContent() {
+    const state = this.internalEditorView?.state ?? this.internalEditorState
+    return state?.doc.toJSON()
+  }
   setInternalContent(content: any) {
-    if (!this.internalEditorView) return
-    this.insertContentAtPosition({ from: 0, to: this.internalEditorView.state.tr.doc.content.size }, content)
+    if (this.internalEditorView) {
+      this.insertContentAtPosition({ from: 0, to: this.internalEditorView.state.tr.doc.content.size }, content)
+      return
+    }
+    if (!this.internalEditorState) return
+    const nextDoc = createDocument(content, this.internalEditorState.schema, {}, { errorOnInvalidContent: false })
+    const tr = this.internalEditorState.tr.replaceWith(0, this.internalEditorState.doc.content.size, nextDoc.content)
+    this.internalEditorState = this.internalEditorState.apply(tr)
   }
 
   // mount (element: HTMLElement) { if (typeof document === 'undefined') throw new Error(`[prosemirror-tiptap error]: The editor cannot be mounted because there is no 'document' defined in this environment.`,) }
@@ -225,4 +248,49 @@ function createRichTextNodeWrapper(node: Node) {
     getChildren() { return node.children.map((child: Node) => createRichTextNodeWrapper(child)) },
     getLength() { return node.childCount },
   }
+}
+
+function createStandaloneProsemirrorPlugins(schema: Schema): Plugin[] {
+  const bindings: Record<string, any> = {
+    "Mod-z": undo,
+    "Shift-Mod-z": redo,
+    "Mod-y": redo,
+  }
+
+  if (schema.marks.bold) bindings["Mod-b"] = toggleMark(schema.marks.bold)
+  if (schema.marks.italic) bindings["Mod-i"] = toggleMark(schema.marks.italic)
+  if (schema.marks.underline) bindings["Mod-u"] = toggleMark(schema.marks.underline)
+  if (schema.marks.code) bindings["Mod-e"] = toggleMark(schema.marks.code)
+  if (schema.marks.strike) bindings["Mod-Shift-s"] = toggleMark(schema.marks.strike)
+  if (schema.marks.superscript) bindings["Mod-."] = toggleMark(schema.marks.superscript)
+  if (schema.marks.subscript) bindings["Mod-,"] = toggleMark(schema.marks.subscript)
+
+  if (schema.nodes.hardBreak) {
+    bindings["Shift-Enter"] = (state: EditorState, dispatch?: (tr: Transaction) => void) => {
+      if (dispatch) {
+        dispatch(state.tr.replaceSelectionWith(schema.nodes.hardBreak.create()).scrollIntoView())
+      }
+      return true
+    }
+  }
+
+  const listItemTypes = [schema.nodes.listItem, schema.nodes.taskItem].filter(Boolean)
+  if (listItemTypes.length > 0) {
+    const splitCommands = [
+      ...(schema.nodes.listItem ? [splitListItem(schema.nodes.listItem)] : []),
+      ...(schema.nodes.taskItem ? [splitListItem(schema.nodes.taskItem, { checked: false })] : []),
+    ]
+    bindings["Enter"] = chainCommands(...splitCommands)
+    bindings["Tab"] = chainCommands(...listItemTypes.map((t) => sinkListItem(t)))
+    bindings["Shift-Tab"] = chainCommands(...listItemTypes.map((t) => liftListItem(t)))
+  }
+
+  return [
+    history(),
+    keymap(bindings),
+    keymap(baseKeymap),
+    dropCursor(),
+    gapCursor(),
+    reactKeys(),
+  ]
 }

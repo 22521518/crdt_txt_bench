@@ -13,10 +13,10 @@ import { RichTextProvider } from '@/contexts/richtext-context'
 import { useCursorVisibility } from '@/hooks/tiptap-legacy/use-cursor-visibility'
 import { Toolbar, MainToolbarContent, MobileToolbarContent } from '@/components/richtext/toolbar'
 import { EditorContent } from './richtext-editor-content' 
-import { type SupportedEngineType } from '@/adapters/richtext-adapter'
 import { useRichTextContext } from '@/hooks/richtext-singleton'
-import { createTiptapEditorAdapter } from '@/adapters/tiptaps/tiptap-editor-factory'
+// import { createTiptapEditorAdapter } from '@/adapters/tiptaps/tiptap-editor-factory'
 import { createProsemirrorEditor } from '@/adapters/prosemirror/prosemirror-editor-factory'
+import { createSlateEditor } from '@/adapters/slate/slate-editor-factory'
 
 
 export function RichTextEditor() {
@@ -41,13 +41,26 @@ export function RichTextEditor() {
   
   return (
     <div className="richtxt-editor-wrapper">
-      <button
-        type="button"
-        onClick={() => switchEditor(createProsemirrorEditor().adapter, { transferContent: false, destroyOld: true })
-        }
-      >
-        Change  
-      </button> 
+      <div style={{ display: "flex", gap: "8px", padding: "8px 16px" }}>
+        <button
+          type="button"
+          onClick={() => switchEditor(createTiptapEditorAdapter().adapter, { transferContent: true, destroyOld: true })}
+        >
+          Tiptap
+        </button>
+        <button
+          type="button"
+          onClick={() => switchEditor(createProsemirrorEditor().adapter, { transferContent: true, destroyOld: true })}
+        >
+          ProseMirror
+        </button>
+        <button
+          type="button"
+          onClick={() => switchEditor(createSlateEditor().adapter, { transferContent: true, destroyOld: true })}
+        >
+          Slate
+        </button>
+      </div>
 
       <RichTextProvider>
         <Toolbar

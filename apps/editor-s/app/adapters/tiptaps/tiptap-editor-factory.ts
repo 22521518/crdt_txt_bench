@@ -40,7 +40,7 @@ class TiptapAdapter implements RichTextEngineAdapter {
   get engine(): SupportedEngineType { return 'tiptap' }
   get editor() { return this.internalEditor }
 
-  constructor(private readonly internalEditor: Editor | null) {}
+  constructor(private readonly internalEditor: Editor | null) { }
 
   createTransaction() {
     if (!this.internalEditor) throw new Error("The tiptap editor is not initialized yet!")
@@ -259,7 +259,7 @@ export const tiptapEditorFactory: RichTextEditorFactory<TiptapEditorOptions> = {
   name: "tiptap", createEditor(options?: TiptapEditorOptions) { return createTiptapEditorAdapter(options) },
 }
 
-RichTextSingleton.registerDefaultFactory(tiptapEditorFactory)
+// RichTextSingleton.registerDefaultFactory(tiptapEditorFactory)
 
 function getSchemaTypeNameByName(name: string, schema: Schema) {
   if (schema.nodes[name]) return "node"

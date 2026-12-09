@@ -259,7 +259,7 @@ export class ProseMirrorTransaction implements RichTextTransaction {
 
           if (pos >= from && pos <= to) {
             if (nodeType && nodeType === node.type) {
-              //   = true
+              canUpdate = true
               tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attributes })
             }
 
@@ -781,11 +781,17 @@ export class ProseMirrorTransaction implements RichTextTransaction {
     if (!alignments.includes(align)) {
       return { status: false, transaction: tr }
     }
-    const types: string[] = []
-    const txt = types
-      .map(type => this._updateAttribute(this.transaction, type, { textAlign: align }))
+    const types: string[] = ['heading', 'paragraph']
+    let currentTr = tr
+    let anyUpdated = false
 
-    return { transaction: txt[txt.length - 1].transaction, status: txt.some(rep => rep.status) }
+    for (const type of types) {
+      const result = this._updateAttribute(currentTr, type, { textAlign: align })
+      currentTr = result.transaction
+      if (result.status) anyUpdated = true
+    }
+
+    return { transaction: currentTr, status: anyUpdated }
   }
 
   isTextAlignUsable(align: TextAlign): boolean {
