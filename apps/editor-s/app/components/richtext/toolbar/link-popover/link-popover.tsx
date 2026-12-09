@@ -222,6 +222,8 @@ export const LinkPopover = React.forwardRef<
     const contextEditor = useCurrentEditor()
     let editor = providedEditor ?? contextEditor
     const [isOpen, setIsOpen] = React.useState(false)
+    const openedManuallyRef = React.useRef(false)
+    const suppressAutoOpenRef = React.useRef(false)
 
     const {
       isVisible,
@@ -242,6 +244,9 @@ export const LinkPopover = React.forwardRef<
 
     const handleOnOpenChange = React.useCallback(
       (nextIsOpen: boolean) => {
+        if (!nextIsOpen) {
+          openedManuallyRef.current = false
+        }
         setIsOpen(nextIsOpen)
         onOpenChange?.(nextIsOpen)
       },
@@ -249,22 +254,40 @@ export const LinkPopover = React.forwardRef<
     )
 
     const handleSetLink = React.useCallback(() => {
+      if (url) {
+        suppressAutoOpenRef.current = true
+      }
       setLink()
+      openedManuallyRef.current = false
       setIsOpen(false)
-    }, [setLink])
+    }, [setLink, url])
 
     const handleClick = React.useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
         onClick?.(event)
         if (event.defaultPrevented) return
-        setIsOpen(!isOpen)
+        const nextIsOpen = !isOpen
+        openedManuallyRef.current = nextIsOpen
+        setIsOpen(nextIsOpen)
       },
       [onClick, isOpen]
     )
 
     React.useEffect(() => {
-      if (autoOpenOnLinkActive && isActive) {
+      if (!autoOpenOnLinkActive) return
+
+      if (isActive) {
+        if (suppressAutoOpenRef.current) {
+          suppressAutoOpenRef.current = false
+          return
+        }
+        openedManuallyRef.current = false
         setIsOpen(true)
+      } else {
+        suppressAutoOpenRef.current = false
+        if (!openedManuallyRef.current) {
+          setIsOpen(false)
+        }
       }
     }, [autoOpenOnLinkActive, isActive])
 
@@ -289,7 +312,16 @@ export const LinkPopover = React.forwardRef<
           </LinkButton>
         </PopoverTrigger>
 
-        <PopoverContent>
+        <PopoverContent
+          onOpenAutoFocus={(event) => {
+            if (!openedManuallyRef.current) {
+              event.preventDefault()
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+          }}
+        >
           <LinkMain
             url={url}
             setUrl={setUrl}

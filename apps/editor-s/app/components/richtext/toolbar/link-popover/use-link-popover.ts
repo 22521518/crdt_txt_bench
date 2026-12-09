@@ -172,13 +172,17 @@ export function useLinkState(props: {
 }) {
   const { editor, hideWhenUnavailable = false } = props
 
-  const canSet = canSetLink(editor)
-  const isActive = isLinkActive(editor)
-
   const [isVisible, setIsVisible] = React.useState(false)
+  const [canSet, setCanSet] = React.useState(false)
+  const [isActive, setIsActive] = React.useState(false)
 
   React.useEffect(() => {
-    if (!editor) return
+    if (!editor) {
+      setIsVisible(false)
+      setCanSet(false)
+      setIsActive(false)
+      return
+    }
 
     const handleSelectionUpdate = () => {
       setIsVisible(
@@ -187,12 +191,16 @@ export function useLinkState(props: {
           hideWhenUnavailable,
         })
       )
+      setCanSet(canSetLink(editor))
+      setIsActive(isLinkActive(editor))
     }
 
     handleSelectionUpdate()
     editor.on && editor.on("selectionUpdate", handleSelectionUpdate)
+    editor.on && editor.on("transaction", handleSelectionUpdate)
     return () => {
       editor.off && editor.off("selectionUpdate", handleSelectionUpdate)
+      editor.off && editor.off("transaction", handleSelectionUpdate)
     }
   }, [editor, hideWhenUnavailable])
 
