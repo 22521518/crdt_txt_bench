@@ -73,7 +73,14 @@ class ProseMirrorAdapter implements RichTextEngineAdapter {
   }
   createTransaction(): RichTextTransaction {
     if (!this.internalEditorView) throw new Error("The prosemirror editor view is not initialized yet!")
-    return new ProseMirrorTransaction(this.internalEditorView)
+    return new ProseMirrorTransaction(this.internalEditorView, (transaction) => {
+      this.internalEditorState = this.internalEditorView?.state ?? this.internalEditorState
+      this.eventBus?.emit("transaction", { editor: this.internalEditorState, transaction })
+      this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState, transaction })
+      if (transaction.docChanged) {
+        this.eventBus?.emit("update", { editor: this.internalEditorState, transaction })
+      }
+    })
   }
 
   isExtensionAvailable(extensionNames: string | string[]): boolean { return this.supportedExtensions.filter(ext => typeof extensionNames === "string" ? ext === extensionNames : extensionNames.filter(e => e === ext)).length > 0 }

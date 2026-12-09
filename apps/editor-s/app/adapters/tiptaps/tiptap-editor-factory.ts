@@ -12,8 +12,7 @@ import {
   type SupportedEngineType,
 } from "@/adapters/richtext-adapter"
 import { TiptapTransaction } from "./tiptap-transaction"
-
-import defaultContent from "./data/content.json"
+import type { RichTextTransaction } from "@/adapters/richtext-transaction"
 import { RichTextSingleton } from "@/hooks/richtext-singleton"
 import { getDefaultExtensions } from "../_tiptaps"
 import { EventEmitter } from "@/libs/event-emitter"
@@ -40,11 +39,18 @@ class TiptapAdapter implements RichTextEngineAdapter {
   get engine(): SupportedEngineType { return 'tiptap' }
   get editor() { return this.internalEditor }
 
-  constructor(private readonly internalEditor: Editor | null) { }
+  constructor(
+    private readonly internalEditor: Editor | null,
+    private readonly eventBus?: EventEmitter<RichTextEventMap>,
+  ) { }
 
-  createTransaction() {
+  createTransaction(): RichTextTransaction {
     if (!this.internalEditor) throw new Error("The tiptap editor is not initialized yet!")
-    return new TiptapTransaction(this.internalEditor)
+    return new TiptapTransaction(this.internalEditor, () => {
+      this.eventBus?.emit("transaction", { editor: this.internalEditor })
+      this.eventBus?.emit("selectionUpdate", { editor: this.internalEditor })
+      this.eventBus?.emit("update", { editor: this.internalEditor })
+    })
   }
 
   isExtensionAvailable(extensionNames: string | string[]) {
@@ -189,9 +195,9 @@ class TiptapAdapter implements RichTextEngineAdapter {
 
 const createTiptapRichTextAdapter = (
   editor: Editor | null,
-  eventBus?: EventEmitter<RichTextEventMap>,
+  eventBus: EventEmitter<RichTextEventMap> = new EventEmitter<RichTextEventMap>(),
 ): RichTextAdapter => {
-  return new RichTextAdapter(new TiptapAdapter(editor), eventBus)
+  return new RichTextAdapter(new TiptapAdapter(editor, eventBus), eventBus)
 }
 
 /**
@@ -203,7 +209,7 @@ export const createTiptapEditorAdapter = (options?: TiptapEditorOptions): { edit
 
   const editor = new Editor({
     extensions: editorOptions.extensions ?? getDefaultExtensions(),
-    content: initialContent ?? defaultContent,
+    content: initialContent ?? "",
     ...editorOptions,
     editorProps: {
       ...getDefaultEditorProps(),

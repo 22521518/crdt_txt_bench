@@ -8,11 +8,19 @@ import {
   useEditorEffect,
   useEditorEventListener,
 } from "@handlewithcare/react-prosemirror"
-import { Editable, Slate, type ReactEditor } from "slate-react"
+import { Editable, Slate } from "slate-react"
 
 import type { RichTextAdapter } from "@/adapters/richtext-adapter"
-import { createSlateEditableBridge } from "@/adapters/slate/slate-editor-factory"
-import type { SlateTiptapEditor } from "@/adapters/slate/_tiptaps"
+import {
+  createSlateEditableBridge,
+  type SlateCustomEditor,
+} from "@/adapters/slate/slate-editor-factory"
+import {
+  mountQuillEditor,
+  type QuillEditorController,
+} from "@/adapters/quill/quill-editor-factory"
+import "quill/dist/quill.core.css"
+import "@/adapters/quill/quill-editor.scss"
 import { useRichTextContext } from "@/hooks/richtext-singleton"
 
 function ProseMirrorBridge({ editor }: { editor: RichTextAdapter }) {
@@ -121,7 +129,7 @@ function getInstanceKey(instance: object, prefix: string): string {
 }
 
 function SlateContent({ editor }: { editor: RichTextAdapter }) {
-  const slateEditor = editor.editor as SlateTiptapEditor | null
+  const slateEditor = editor.editor as SlateCustomEditor | null
   const bridge = React.useMemo(
     () => (slateEditor ? createSlateEditableBridge(editor, slateEditor) : null),
     [editor, slateEditor],
@@ -141,7 +149,7 @@ function SlateContent({ editor }: { editor: RichTextAdapter }) {
     <div role="presentation" className="richtxt-editor-content">
       <Slate
         key={getInstanceKey(slateEditor, "slate")}
-        editor={slateEditor as unknown as ReactEditor}
+        editor={slateEditor}
         initialValue={bridge.initialValue}
         onChange={bridge.onChange}
       >
@@ -163,6 +171,42 @@ function SlateContent({ editor }: { editor: RichTextAdapter }) {
   )
 }
 
+function QuillContent({ editor }: { editor: RichTextAdapter }) {
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  const controller = editor.editor as QuillEditorController | null
+
+  React.useEffect(() => {
+    const container = containerRef.current
+    if (!container || !controller) return
+
+    let cancelled = false
+    let cleanup: (() => void) | undefined
+
+    void mountQuillEditor(editor, controller, container).then((dispose) => {
+      if (cancelled) {
+        dispose()
+      } else {
+        cleanup = dispose
+      }
+    })
+
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
+  }, [editor, controller])
+
+  if (!controller) return null
+
+  return (
+    <div
+      ref={containerRef}
+      role="presentation"
+      className="richtxt-editor-content"
+    />
+  )
+}
+
 export function EditorContent() {
   const { editor } = useRichTextContext()
 
@@ -178,6 +222,7 @@ export function EditorContent() {
       )}
       {editor.engine === "prosemirror" && <ProseMirrorContent editor={editor} />}
       {editor.engine === "slate" && <SlateContent editor={editor} />}
+      {editor.engine === "quill" && <QuillContent editor={editor} />}
     </>
   )
 }

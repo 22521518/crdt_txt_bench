@@ -4,9 +4,9 @@ import {
   Editor as SlateEditor,
   Element as SlateElement,
   Range as SlateRange,
-  Transforms,
   type Descendant,
 } from "slate";
+import { HistoryEditor, withHistory } from "slate-history";
 import { ReactEditor, withReact } from "slate-react";
 import { EventEmitter } from "@/libs/event-emitter";
 import { RichTextSingleton } from "@/hooks/richtext-singleton";
@@ -19,50 +19,38 @@ import {
   type SupportedEngineType,
 } from "../richtext-adapter";
 import type { EditorFactoryOptions, RichTextEditorFactory } from "../richtext-factory";
-import type { Content, RichTextTransaction } from "../richtext-transaction";
-import type { Extensions } from "../_tiptaps";
-import defaultContent from "../tiptaps/data/content.json";
+import type { RichTextTransaction } from "../richtext-transaction";
 import {
-  canSlateSetMark,
-  createDefaultElementOverrides,
-  createResolvedPosShim,
-  createSlateRenderersFromSchema,
-  findSlateNodeAtPos,
-  findSlateNodePos,
-  getSlateSelectionMarkAttributes,
-  getSlateSelectionNodeAttributes,
-  htmlToSlateNodes,
-  isSlateActive,
-  posToSlatePoint,
-  prosemirrorJSONToSlate,
-  slateNodesToHTML,
-  slatePointToPos,
-  slateToProsemirrorJSON,
-  type ProseMirrorElementOverride,
-  type ProseMirrorMappedElement,
-  type ProseMirrorMarkOverride,
-} from "./_prosemirror";
-import {
-  createTiptapKeyDownHandler,
-  resolveSlateTiptapConfig,
-  withTiptapExtensions,
-  type SlateTiptapEditor,
-} from "./_tiptaps";
+  canSetSlateMark,
+  createNativeSlateKeyDownHandler,
+  createNativeSlateRenderers,
+  isSlateFeatureActive,
+  replaceSlateDocument,
+  withRichTextSlate,
+} from "./slate-commands";
+import { deserializeHTMLToSlate, serializeSlateToHTML } from "./slate-html";
 import { SlateTransaction } from "./slate-transaction";
+import {
+  createEmptyParagraph,
+  SLATE_SUPPORTED_EXTENSIONS,
+  SLATE_SUPPORTED_MARKS,
+  SLATE_SUPPORTED_NODES,
+  toSlateElementType,
+  type SlateCustomEditor,
+  type SlateCustomElement,
+} from "./slate-types";
+
+export type { SlateCustomEditor } from "./slate-types";
 
 export type SlateEditorOptions = EditorFactoryOptions & {
-  initialContent?: Content;
-  extensions?: Extensions;
+  initialContent?: string | Descendant[];
   editable?: boolean;
-  disableCollaboration?: boolean;
-  elementOverrides?: Record<string, ProseMirrorElementOverride>;
-  markOverrides?: Record<string, ProseMirrorMarkOverride>;
 };
 
 export interface SlateEditableBridgeProps {
   initialValue: Descendant[];
-  renderElement: ReturnType<typeof createSlateRenderersFromSchema>["renderElement"];
-  renderLeaf: ReturnType<typeof createSlateRenderersFromSchema>["renderLeaf"];
+  renderElement: ReturnType<typeof createNativeSlateRenderers>["renderElement"];
+  renderLeaf: ReturnType<typeof createNativeSlateRenderers>["renderLeaf"];
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
   onChange: (value: Descendant[]) => void;
   onFocus: (event: React.FocusEvent<HTMLElement>) => void;
@@ -70,21 +58,18 @@ export interface SlateEditableBridgeProps {
 }
 
 /**
- * Factory method to instantiate a Slate editor configured with the Tiptap/ProseMirror
- * schema and extensions, wrapped in `RichTextAdapter`.
+ * Factory method to instantiate a native Slate editor (`withRichTextSlate(withHistory(withReact(createEditor())))`)
+ * wrapped in `RichTextAdapter`.
  */
 export const createSlateEditor = (
   options?: SlateEditorOptions,
-): { editor: SlateTiptapEditor; adapter: RichTextAdapter } => {
+): { editor: SlateCustomEditor; adapter: RichTextAdapter } => {
   const eventBus = options?.eventBus ?? new EventEmitter<RichTextEventMap>();
-  const tiptapConfig = resolveSlateTiptapConfig(
-    options?.extensions,
-    options?.disableCollaboration ?? false,
+  const editor = withRichTextSlate(
+    withHistory(withReact(createEditor())) as SlateCustomEditor,
   );
 
-  const baseEditor = withReact(createEditor());
-  const editor = withTiptapExtensions(baseEditor, tiptapConfig);
-  editor.children = parseInitialSlateContent(options?.initialContent, editor);
+  editor.children = parseInitialSlateContent(options?.initialContent);
   if (editor.children.length > 0 && !editor.selection) {
     const start = SlateEditor.start(editor, [0]);
     editor.selection = { anchor: start, focus: start };
@@ -96,10 +81,10 @@ export const createSlateEditor = (
 };
 
 /**
- * Wraps a Slate editor instance into a `RichTextEngineAdapter` for the `RichTextAdapter` facade.
+ * Wraps a native Slate editor instance into `RichTextEngineAdapter` for the `RichTextAdapter` facade.
+ * Preserves Slate's own document tree (`Descendant[]`), `slate-history`, and React rendering model.
  */
 class SlateAdapter implements RichTextEngineAdapter {
-  private readonly supportedExtensions: string[];
   private editable: boolean;
   private destroyed = false;
 
@@ -107,17 +92,16 @@ class SlateAdapter implements RichTextEngineAdapter {
     return "slate";
   }
 
-  get editor(): SlateTiptapEditor | null {
-    return this.destroyed ? null : this.internalEditorState;
+  get editor(): SlateCustomEditor | null {
+    return this.destroyed ? null : this.slateEditor;
   }
 
   constructor(
-    private internalEditorState: SlateTiptapEditor,
+    private slateEditor: SlateCustomEditor,
     private readonly eventBus?: EventEmitter<RichTextEventMap>,
     editable: boolean = true,
   ) {
     this.editable = editable;
-    this.supportedExtensions = [...internalEditorState.tiptapConfig.supportedExtensions];
   }
 
   updateEditor(props: any): void {
@@ -127,29 +111,29 @@ class SlateAdapter implements RichTextEngineAdapter {
         this.editable = props.editable;
       }
       if ("children" in props && "apply" in props) {
-        this.internalEditorState = props as SlateTiptapEditor;
+        this.slateEditor = props as SlateCustomEditor;
       } else if ("editor" in props && props.editor && "children" in props.editor) {
-        this.internalEditorState = props.editor as SlateTiptapEditor;
+        this.slateEditor = props.editor as SlateCustomEditor;
       }
     }
-    this.eventBus?.emit("transaction", { editor: this.internalEditorState });
-    this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState });
+    this.eventBus?.emit("transaction", { editor: this.slateEditor });
+    this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
   }
 
   createTransaction(): RichTextTransaction {
-    if (this.destroyed || !this.internalEditorState) {
+    if (this.destroyed || !this.slateEditor) {
       throw new Error("The slate editor is not initialized or has been destroyed!");
     }
-    return new SlateTransaction(this.internalEditorState, () => {
-      this.eventBus?.emit("transaction", { editor: this.internalEditorState });
-      this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState });
-      this.eventBus?.emit("update", { editor: this.internalEditorState });
+    return new SlateTransaction(this.slateEditor, () => {
+      this.eventBus?.emit("transaction", { editor: this.slateEditor });
+      this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
+      this.eventBus?.emit("update", { editor: this.slateEditor });
     });
   }
 
   isExtensionAvailable(extensionNames: string | string[]): boolean {
     const names = Array.isArray(extensionNames) ? extensionNames : [extensionNames];
-    return names.some((name) => this.supportedExtensions.includes(name));
+    return names.some((name) => SLATE_SUPPORTED_EXTENSIONS.has(name));
   }
 
   isEditable(): boolean {
@@ -157,165 +141,161 @@ class SlateAdapter implements RichTextEngineAdapter {
   }
 
   isFocus(): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
+    if (this.destroyed || !this.slateEditor) return false;
     try {
-      return ReactEditor.isFocused(this.internalEditorState as unknown as ReactEditor);
+      return ReactEditor.isFocused(this.slateEditor);
     } catch {
       return false;
     }
   }
 
   isNodeTypeSelected(types: string[]): boolean {
-    if (this.destroyed || !this.internalEditorState.selection) return false;
-    const entries = Array.from(
-      SlateEditor.nodes(this.internalEditorState, {
-        at: this.internalEditorState.selection,
-        match: (n) =>
-          !SlateEditor.isEditor(n) &&
-          SlateElement.isElement(n) &&
-          types.includes((n as unknown as ProseMirrorMappedElement).type),
-      }),
+    if (this.destroyed || !this.slateEditor.selection) return false;
+    const slateTypes = new Set(
+      types.map(toSlateElementType).filter((t): t is NonNullable<typeof t> => t !== null),
     );
-    return entries.length > 0;
+    if (slateTypes.size === 0) return false;
+
+    const [match] = SlateEditor.nodes(this.slateEditor, {
+      at: this.slateEditor.selection,
+      match: (n) =>
+        !SlateEditor.isEditor(n) &&
+        SlateElement.isElement(n) &&
+        slateTypes.has((n as SlateCustomElement).type),
+    });
+    return Boolean(match);
   }
 
   isNodeTypeInSchema(typeName: string): boolean {
-    return Boolean(this.internalEditorState?.schema.nodes[typeName]);
+    return SLATE_SUPPORTED_NODES.has(typeName);
   }
 
   isMarkInSchema(markName: string): boolean {
-    return Boolean(this.internalEditorState?.schema.marks[markName]);
+    return SLATE_SUPPORTED_MARKS.has(markName);
   }
 
   isNodeTypeActive(name: string | null, attributes?: {}): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
-    return isSlateActive(this.internalEditorState, this.internalEditorState.schema, name, attributes);
+    if (this.destroyed || !this.slateEditor) return false;
+    return isSlateFeatureActive(this.slateEditor, name, attributes);
   }
 
   isMarkActive(name: string | null, attributes?: {}): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
-    return isSlateActive(this.internalEditorState, this.internalEditorState.schema, name, attributes);
+    if (this.destroyed || !this.slateEditor) return false;
+    return isSlateFeatureActive(this.slateEditor, name, attributes);
   }
 
   findNodePosition(node: any): number | null {
-    if (this.destroyed || !this.internalEditorState) return null;
-    return findSlateNodePos(this.internalEditorState, node);
+    if (this.destroyed || !this.slateEditor || !node) return null;
+    const topIndex = this.slateEditor.children.indexOf(node);
+    return topIndex >= 0 ? topIndex : null;
   }
 
   getSelectionMarkTypeList(): readonly any[] {
-    if (this.destroyed || !this.internalEditorState?.selection) return [];
-    const marks = (SlateEditor.marks(this.internalEditorState) ?? {}) as Record<string, any>;
+    if (this.destroyed || !this.slateEditor.selection) return [];
+    const marks = (SlateEditor.marks(this.slateEditor) ?? {}) as Record<string, any>;
     return Object.entries(marks)
       .filter(([key, val]) => key !== "text" && Boolean(val))
       .map(([name, val]) => ({
-        type: this.internalEditorState.schema.marks[name] ?? { name },
-        attrs: typeof val === "object" && val !== null ? val : {},
+        type: { name },
+        attrs:
+          name === "highlight" && typeof val === "string"
+            ? { color: val }
+            : typeof val === "object" && val !== null
+              ? val
+              : {},
       }));
   }
 
   getMarkTypeInSchema(markName: string) {
-    return this.internalEditorState?.schema.marks[markName];
+    return SLATE_SUPPORTED_MARKS.has(markName) ? { name: markName } : undefined;
   }
 
   getSelectionAttributes(typeOrName: string | any) {
-    if (this.destroyed || !this.internalEditorState) return {};
+    if (this.destroyed || !this.slateEditor.selection) return {};
     const name = typeof typeOrName === "string" ? typeOrName : typeOrName?.name;
     if (!name) return {};
-    if (this.internalEditorState.schema.nodes[name]) {
-      return getSlateSelectionNodeAttributes(this.internalEditorState, name);
+
+    if (SLATE_SUPPORTED_MARKS.has(name)) {
+      const marks = (SlateEditor.marks(this.slateEditor) ?? {}) as Record<string, any>;
+      const val = marks[name];
+      if (!val) return {};
+      if (name === "highlight" && typeof val === "string") return { color: val };
+      if (typeof val === "object" && val !== null) return { ...val };
+      return {};
     }
-    if (this.internalEditorState.schema.marks[name]) {
-      return getSlateSelectionMarkAttributes(this.internalEditorState, name);
+
+    const slateType = toSlateElementType(name);
+    if (slateType) {
+      const [match] = SlateEditor.nodes(this.slateEditor, {
+        at: this.slateEditor.selection,
+        match: (n) =>
+          !SlateEditor.isEditor(n) &&
+          SlateElement.isElement(n) &&
+          (n as SlateCustomElement).type === slateType,
+      });
+      if (!match) return {};
+      const el = match[0] as SlateCustomElement;
+      if (el.type === "heading") return { level: el.level, textAlign: el.align ?? null };
+      if (el.type === "paragraph") return { textAlign: el.align ?? null };
+      if (el.type === "task-item") return { checked: el.checked };
+      if (el.type === "code-block") return { language: el.language ?? null };
     }
+
     return {};
   }
 
   getSelectionType(): "inline" | "block" | "unknown" {
-    if (this.destroyed || !this.internalEditorState?.selection) return "unknown";
-    const selection = this.internalEditorState.selection;
-    if (SlateRange.isCollapsed(selection)) return "inline";
-
-    const [anchorBlock] = SlateEditor.above(this.internalEditorState, {
-      at: selection.anchor,
-      match: (n) =>
-        !SlateEditor.isEditor(n) &&
-        SlateElement.isElement(n) &&
-        SlateEditor.isBlock(this.internalEditorState, n),
-    }) ?? [null];
-
-    const [focusBlock] = SlateEditor.above(this.internalEditorState, {
-      at: selection.focus,
-      match: (n) =>
-        !SlateEditor.isEditor(n) &&
-        SlateElement.isElement(n) &&
-        SlateEditor.isBlock(this.internalEditorState, n),
-    }) ?? [null];
-
-    if (anchorBlock && anchorBlock === focusBlock) return "inline";
-    return "block";
+    if (this.destroyed || !this.slateEditor.selection) return "unknown";
+    return "inline";
   }
 
   getSelectionNodes(): RichTextNodeWrapper {
-    if (this.destroyed || !this.internalEditorState?.selection) {
+    if (this.destroyed || !this.slateEditor.selection) {
       return { getChildren: () => [], getLength: () => 0 };
     }
-    const entries = Array.from(
-      SlateEditor.nodes(this.internalEditorState, {
-        at: this.internalEditorState.selection,
-        match: (n) =>
-          !SlateEditor.isEditor(n) &&
-          SlateElement.isElement(n) &&
-          SlateEditor.isBlock(this.internalEditorState, n),
-        mode: "highest",
-      }),
-    );
-    if (entries.length === 0) {
-      return { getChildren: () => [], getLength: () => 0 };
-    }
-    return createSlateNodeWrapper(entries[0][0]);
+    const topIdx = this.slateEditor.selection.anchor.path[0];
+    const topNode = this.slateEditor.children[topIdx];
+    return topNode ? createSlateNodeWrapper(topNode) : { getChildren: () => [], getLength: () => 0 };
   }
 
   isMarkSetable(markName: string | any): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
+    if (this.destroyed || !this.slateEditor) return false;
     const name = typeof markName === "string" ? markName : markName?.name;
-    return name ? canSlateSetMark(this.internalEditorState, this.internalEditorState.schema, name) : false;
+    return Boolean(name && SLATE_SUPPORTED_MARKS.has(name) && canSetSlateMark(this.slateEditor, name));
   }
 
   isNodeSetable(nodeName: string | any, _attributes?: {}): boolean {
-    if (this.destroyed || !this.internalEditorState?.selection) return false;
+    if (this.destroyed || !this.slateEditor.selection) return false;
     const name = typeof nodeName === "string" ? nodeName : nodeName?.name;
-    const nodeType = name ? this.internalEditorState.schema.nodes[name] : undefined;
-    if (!nodeType || !nodeType.isTextblock) return false;
-    return true;
+    const slateType = toSlateElementType(name ?? "");
+    return slateType === "paragraph" || slateType === "heading" || slateType === "code-block";
   }
 
   getSelection(): { from: number; to: number; isEmpty: boolean; $anchor?: any } {
-    if (this.destroyed || !this.internalEditorState?.selection) {
+    if (this.destroyed || !this.slateEditor.selection) {
       return { from: 0, to: 0, isEmpty: true, $anchor: null };
     }
-    const selection = this.internalEditorState.selection;
-    const [start, end] = SlateRange.edges(selection);
-    const from = slatePointToPos(this.internalEditorState, start);
-    const to = slatePointToPos(this.internalEditorState, end);
-    const $anchor = createResolvedPosShim(this.internalEditorState, selection.anchor);
+    const selection = this.slateEditor.selection;
+    const topIdx = selection.anchor.path[0] ?? 0;
+    const topNode = this.slateEditor.children[topIdx] ?? null;
+
     return {
-      from,
-      to,
+      from: selection.anchor.offset,
+      to: selection.focus.offset,
       isEmpty: SlateRange.isCollapsed(selection),
-      $anchor,
+      $anchor: {
+        node: (_depth?: number) => topNode,
+      },
     };
   }
 
   getCursorCoord(): EditorCursorCoord {
     const fallback: EditorCursorCoord = { left: 0, right: 0, top: 0, bottom: 0 };
-    if (this.destroyed || !this.internalEditorState?.selection || !this.isFocus()) {
+    if (this.destroyed || !this.slateEditor.selection || !this.isFocus()) {
       return fallback;
     }
     try {
-      const domRange = ReactEditor.toDOMRange(
-        this.internalEditorState as unknown as ReactEditor,
-        this.internalEditorState.selection,
-      );
+      const domRange = ReactEditor.toDOMRange(this.slateEditor, this.slateEditor.selection);
       const rect = domRange.getBoundingClientRect();
       return {
         left: rect.left,
@@ -329,65 +309,75 @@ class SlateAdapter implements RichTextEngineAdapter {
   }
 
   createNode(pos: number, _atNode?: any) {
-    if (this.destroyed || !this.internalEditorState) return null;
-    const found = findSlateNodeAtPos(this.internalEditorState, pos);
-    return found ? { pos, node: found.node, path: found.path } : null;
+    if (this.destroyed || !this.slateEditor) return null;
+    if (pos < 0 || pos >= this.slateEditor.children.length) return null;
+    return { __slateBlockIndex: pos, node: this.slateEditor.children[pos] };
   }
 
   undoable(): boolean {
-    return !this.destroyed && (this.internalEditorState?.canUndo() ?? false);
+    return !this.destroyed && (this.slateEditor.history?.undos?.length ?? 0) > 0;
   }
 
   redoable(): boolean {
-    return !this.destroyed && (this.internalEditorState?.canRedo() ?? false);
+    return !this.destroyed && (this.slateEditor.history?.redos?.length ?? 0) > 0;
   }
 
   undo(): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
-    const result = this.internalEditorState.undo();
-    if (result) {
-      this.eventBus?.emit("transaction", { editor: this.internalEditorState });
-      this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState });
-      this.eventBus?.emit("update", { editor: this.internalEditorState });
-    }
-    return result;
+    if (!this.undoable()) return false;
+    HistoryEditor.undo(this.slateEditor);
+    this.eventBus?.emit("transaction", { editor: this.slateEditor });
+    this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
+    this.eventBus?.emit("update", { editor: this.slateEditor });
+    return true;
   }
 
   redo(): boolean {
-    if (this.destroyed || !this.internalEditorState) return false;
-    const result = this.internalEditorState.redo();
-    if (result) {
-      this.eventBus?.emit("transaction", { editor: this.internalEditorState });
-      this.eventBus?.emit("selectionUpdate", { editor: this.internalEditorState });
-      this.eventBus?.emit("update", { editor: this.internalEditorState });
-    }
-    return result;
+    if (!this.redoable()) return false;
+    HistoryEditor.redo(this.slateEditor);
+    this.eventBus?.emit("transaction", { editor: this.slateEditor });
+    this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
+    this.eventBus?.emit("update", { editor: this.slateEditor });
+    return true;
   }
 
   getHTML(): string {
-    if (this.destroyed || !this.internalEditorState) return "";
-    return slateNodesToHTML(this.internalEditorState.children, this.internalEditorState.schema);
+    if (this.destroyed || !this.slateEditor) return "";
+    return serializeSlateToHTML(this.slateEditor.children);
   }
 
   setContentFromHTML(htmlContent: string): void {
-    if (this.destroyed || !this.internalEditorState) return;
-    const nextNodes = htmlToSlateNodes(htmlContent, this.internalEditorState.schema);
-    replaceSlateDocument(this.internalEditorState, nextNodes);
-    this.eventBus?.emit("update", { editor: this.internalEditorState });
+    if (this.destroyed || !this.slateEditor) return;
+    const nextNodes = deserializeHTMLToSlate(htmlContent);
+    HistoryEditor.withoutSaving(this.slateEditor, () => {
+      replaceSlateDocument(this.slateEditor, nextNodes);
+    });
+    this.slateEditor.history.undos = [];
+    this.slateEditor.history.redos = [];
+    this.eventBus?.emit("transaction", { editor: this.slateEditor });
+    this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
+    this.eventBus?.emit("update", { editor: this.slateEditor });
   }
 
-  getInternalContent() {
-    if (this.destroyed || !this.internalEditorState) {
-      return { type: "doc", content: [] };
-    }
-    return slateToProsemirrorJSON(this.internalEditorState.children);
+  getInternalContent(): Descendant[] {
+    if (this.destroyed || !this.slateEditor) return [];
+    return this.slateEditor.children;
   }
 
   setInternalContent(content: any): void {
-    if (this.destroyed || !this.internalEditorState) return;
-    const nextNodes = parseInitialSlateContent(content, this.internalEditorState);
-    replaceSlateDocument(this.internalEditorState, nextNodes);
-    this.eventBus?.emit("update", { editor: this.internalEditorState });
+    if (this.destroyed || !this.slateEditor) return;
+    if (typeof content === "string") {
+      this.setContentFromHTML(content);
+      return;
+    }
+    const nextNodes = parseInitialSlateContent(content);
+    HistoryEditor.withoutSaving(this.slateEditor, () => {
+      replaceSlateDocument(this.slateEditor, nextNodes);
+    });
+    this.slateEditor.history.undos = [];
+    this.slateEditor.history.redos = [];
+    this.eventBus?.emit("transaction", { editor: this.slateEditor });
+    this.eventBus?.emit("selectionUpdate", { editor: this.slateEditor });
+    this.eventBus?.emit("update", { editor: this.slateEditor });
   }
 
   destroy(): void {
@@ -400,16 +390,13 @@ class SlateAdapter implements RichTextEngineAdapter {
 }
 
 const createRichTextWrapper = (
-  editorState: SlateTiptapEditor,
+  editor: SlateCustomEditor,
   eventBus: EventEmitter<RichTextEventMap> = new EventEmitter<RichTextEventMap>(),
   editable: boolean = true,
 ): RichTextAdapter => {
-  return new RichTextAdapter(new SlateAdapter(editorState, eventBus, editable), eventBus);
+  return new RichTextAdapter(new SlateAdapter(editor, eventBus, editable), eventBus);
 };
 
-/**
- * Concrete factory implementing `RichTextEditorFactory` for Slate.
- */
 export const slateEditorFactory: RichTextEditorFactory<SlateEditorOptions> = {
   name: "slate",
   createEditor(options?: SlateEditorOptions) {
@@ -420,29 +407,20 @@ export const slateEditorFactory: RichTextEditorFactory<SlateEditorOptions> = {
 RichTextSingleton.registerDefaultFactory(slateEditorFactory);
 
 /**
- * Helper to bind a `<Slate>` + `<Editable>` React view to a `RichTextAdapter` and `SlateTiptapEditor`,
- * preserving exact ProseMirror DOM rendering, Tiptap keymaps, and adapter event emission.
+ * Binds a native `<Slate>` + `<Editable>` React view to a `RichTextAdapter` and `SlateCustomEditor`.
  */
 export function createSlateEditableBridge(
   adapter: RichTextAdapter,
-  editor: SlateTiptapEditor,
-  options?: Pick<SlateEditorOptions, "elementOverrides" | "markOverrides">,
+  editor: SlateCustomEditor,
 ): SlateEditableBridgeProps {
-  const { renderElement, renderLeaf } = createSlateRenderersFromSchema({
-    schema: editor.schema,
-    elementOverrides: {
-      ...createDefaultElementOverrides(editor),
-      ...(options?.elementOverrides ?? {}),
-    },
-    markOverrides: options?.markOverrides,
-  });
+  const { renderElement, renderLeaf } = createNativeSlateRenderers(editor);
 
   const emitUpdates = () => {
     adapter.emit("transaction", { editor });
     adapter.emit("selectionUpdate", { editor });
   };
 
-  const onKeyDown = createTiptapKeyDownHandler(editor, emitUpdates);
+  const onKeyDown = createNativeSlateKeyDownHandler(editor, emitUpdates);
 
   const onChange = (_value: Descendant[]) => {
     const hasDocumentChange = editor.operations.some((op) => op.type !== "set_selection");
@@ -471,44 +449,17 @@ export function createSlateEditableBridge(
   };
 }
 
-function parseInitialSlateContent(
-  content: Content | Descendant[] | undefined,
-  editor: SlateTiptapEditor,
-): Descendant[] {
-  const raw = content === undefined ? defaultContent : content;
-
-  if (typeof raw === "string") {
-    return htmlToSlateNodes(raw, editor.schema);
+function parseInitialSlateContent(content: unknown): Descendant[] {
+  if (content === undefined || content === null || content === "") {
+    return [createEmptyParagraph()];
   }
-
-  if (Array.isArray(raw) && raw.length > 0 && "children" in raw[0]) {
-    return raw as Descendant[];
+  if (typeof content === "string") {
+    return deserializeHTMLToSlate(content);
   }
-
-  return prosemirrorJSONToSlate(raw);
-}
-
-function replaceSlateDocument(editor: SlateTiptapEditor, nextNodes: Descendant[]): void {
-  const safeNodes =
-    nextNodes.length > 0
-      ? nextNodes
-      : prosemirrorJSONToSlate(null);
-
-  SlateEditor.withoutNormalizing(editor, () => {
-    if (editor.selection) {
-      Transforms.deselect(editor);
-    }
-    for (let i = editor.children.length - 1; i >= 0; i--) {
-      Transforms.removeNodes(editor, { at: [i] });
-    }
-    Transforms.insertNodes(editor, safeNodes, { at: [0] });
-    Transforms.select(editor, SlateEditor.start(editor, [0]));
-  });
-
-  // Reset position cursor if needed
-  if (!editor.selection && editor.children.length > 0) {
-    Transforms.select(editor, posToSlatePoint(editor, 0));
+  if (Array.isArray(content) && content.length > 0 && typeof content[0] === "object" && content[0] !== null && "children" in content[0]) {
+    return content as Descendant[];
   }
+  return [createEmptyParagraph()];
 }
 
 function createSlateNodeWrapper(node: Descendant): RichTextNodeWrapper {
@@ -523,5 +474,3 @@ function createSlateNodeWrapper(node: Descendant): RichTextNodeWrapper {
     getLength: () => node.children.length,
   };
 }
-
-RichTextSingleton.registerDefaultFactory(slateEditorFactory)

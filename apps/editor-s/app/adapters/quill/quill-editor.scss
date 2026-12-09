@@ -1,0 +1,125 @@
+.richtxt-editor-content {
+  .ql-container {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ql-editor.richtxt-editor {
+    flex: 1;
+    padding: 3rem 3rem 30vh;
+    line-height: 1.6;
+    outline: none;
+    caret-color: var(--tt-cursor-color);
+
+    @media screen and (max-width: 480px) {
+      padding: 1rem 1.5rem 30vh;
+    }
+
+    p:not(:first-child) {
+      margin-top: 1.25rem;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      position: relative;
+      color: inherit;
+      &:first-child {
+        margin-top: 0;
+      }
+    }
+
+    h1 {
+      font-size: 1.5em;
+      font-weight: 700;
+      margin-top: 2.25em;
+    }
+
+    h2 {
+      font-size: 1.25em;
+      font-weight: 700;
+      margin-top: 1.85em;
+    }
+
+    h3 {
+      font-size: 1.125em;
+      font-weight: 600;
+      margin-top: 1.5em;
+    }
+
+    h4 {
+      font-size: 1em;
+      font-weight: 600;
+      margin-top: 1.5em;
+    }
+
+    blockquote {
+      position: relative;
+      padding-left: 1em;
+      padding-top: 0.375em;
+      padding-bottom: 0.375em;
+      margin: 1.5rem 0;
+      border-left: 0.25em solid var(--tt-gray-light-900);
+
+      .dark & {
+        border-left-color: var(--tt-gray-dark-900);
+      }
+    }
+
+    code {
+      background-color: var(--tt-gray-light-a-100);
+      color: var(--tt-gray-light-a-700);
+      border: 1px solid var(--tt-gray-light-a-200);
+      font-family: "JetBrains Mono NL", monospace;
+      font-size: 0.875em;
+      line-height: 1.4;
+      border-radius: 0.375rem;
+      padding: 0.1em 0.2em;
+
+      .dark & {
+        background-color: var(--tt-gray-dark-a-100);
+        color: var(--tt-gray-dark-a-700);
+        border-color: var(--tt-gray-dark-a-200);
+      }
+    }
+
+    .ql-code-block-container {
+      background-color: var(--tt-gray-light-a-50);
+      color: var(--tt-gray-light-a-800);
+      border: 1px solid var(--tt-gray-light-a-200);
+      margin: 1.5em 0;
+      padding: 1em;
+      font-family: "JetBrains Mono NL", monospace;
+      font-size: 0.95rem;
+      border-radius: 0.375rem;
+
+      .dark & {
+        background-color: var(--tt-gray-dark-a-50);
+        color: var(--tt-gray-dark-a-800);
+        border-color: var(--tt-gray-dark-a-200);
+      }
+    }
+
+    a {
+      color: var(--tt-brand-color-500);
+      text-decoration: underline;
+
+      .dark & {
+        color: var(--tt-brand-color-400);
+      }
+    }
+
+    ol {
+      margin: 1.25em 0;
+    }
+
+    li[data-list="checked"] {
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+  }
+}

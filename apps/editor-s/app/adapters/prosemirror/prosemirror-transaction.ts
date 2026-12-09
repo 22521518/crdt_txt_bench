@@ -14,9 +14,13 @@ import { getSplittableMarks } from "../_tiptaps";
 
 export class ProseMirrorTransaction implements RichTextTransaction {
   private transaction: Transaction
-  private dispatch: ((tr: Transaction) => void) | undefined = undefined
 
-  constructor(private editorView: EditorView, dispatch: boolean = false) { this.transaction = editorView.state.tr; this.dispatch = dispatch ? this.editorView.dispatch : undefined }
+  constructor(
+    private readonly editorView: EditorView,
+    private readonly onCommitted?: (transaction: Transaction) => void,
+  ) {
+    this.transaction = editorView.state.tr
+  }
 
   get currentTransaction() { return this.transaction }
 
@@ -808,7 +812,10 @@ export class ProseMirrorTransaction implements RichTextTransaction {
 
   commit(): boolean {
     try {
-      this.editorView.dispatch(this.transaction); return true
+      const tr = this.transaction
+      this.editorView.dispatch(tr)
+      this.onCommitted?.(tr)
+      return true
     } catch (e) {
       console.log(`[prosemirror-transaction]: ${e}`)
       return false

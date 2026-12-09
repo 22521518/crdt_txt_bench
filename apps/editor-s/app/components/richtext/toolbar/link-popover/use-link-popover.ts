@@ -119,8 +119,8 @@ export function useLinkHandler(props: LinkHandlerProps) {
 
     const { isEmpty } = editor.getSelection()
 
-    let chain = editor.createTransaction().focus()
-
+    let chain = editor.createTransaction()
+    // .focus()
     chain = chain.extendMarkRange("link").setLink({ href: url })
     if (isEmpty) chain = chain.insertContent({ type: "text", text: url })
     chain.commit()
@@ -134,7 +134,7 @@ export function useLinkHandler(props: LinkHandlerProps) {
     if (!editor) return
     editor
       .createTransaction()
-      .focus()
+      // .focus()
       .extendMarkRange("link")
       .unsetMark("link", { extendEmptyMarkRange: true })
       .setMeta("preventAutolink", true)

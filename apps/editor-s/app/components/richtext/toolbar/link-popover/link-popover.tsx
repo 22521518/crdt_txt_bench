@@ -139,7 +139,7 @@ const LinkMain: React.FC<LinkMainProps> = ({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={handleKeyDown}
-              autoFocus
+              autoFocus={false}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"

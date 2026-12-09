@@ -14,10 +14,12 @@ import { useCursorVisibility } from '@/hooks/tiptap-legacy/use-cursor-visibility
 import { Toolbar, MainToolbarContent, MobileToolbarContent } from '@/components/richtext/toolbar'
 import { EditorContent } from './richtext-editor-content' 
 import { useRichTextContext } from '@/hooks/richtext-singleton'
-// import { createTiptapEditorAdapter } from '@/adapters/tiptaps/tiptap-editor-factory'
+import { createTiptapEditorAdapter, tiptapEditorFactory } from '@/adapters/tiptaps/tiptap-editor-factory'
 import { createProsemirrorEditor } from '@/adapters/prosemirror/prosemirror-editor-factory'
 import { createSlateEditor } from '@/adapters/slate/slate-editor-factory'
+import { createQuillEditor } from '@/adapters/quill/quill-editor-factory'
 
+import defauContent from '@/adapters/tiptaps/data/content.json'
 
 export function RichTextEditor() {
   const isMobile = useIsMobile()
@@ -32,6 +34,15 @@ export function RichTextEditor() {
     overlayHeight: toolbarRef.current?.getBoundingClientRect().height ?? 0,
   })
 
+  const hasInitializedRef = React.useRef(false)
+  React.useEffect(() => {
+    if (hasInitializedRef.current || !editor) return
+    const DEFAULT_HTML_CONTENT = tiptapEditorFactory.createEditor({ initialContent: defauContent }).adapter.getHTML()
+
+    hasInitializedRef.current = true
+    editor.setContentFromHTML(DEFAULT_HTML_CONTENT)
+  }, [editor])
+
 
   React.useEffect(() => {
     if (!isMobile && mobileView !== "main") {
@@ -45,20 +56,30 @@ export function RichTextEditor() {
         <button
           type="button"
           onClick={() => switchEditor(createTiptapEditorAdapter().adapter, { transferContent: true, destroyOld: true })}
+          style={editor?.engine==='tiptap'? { border: "2px solid red" }: {border: "1px solid black"}}
         >
           Tiptap
         </button>
         <button
           type="button"
           onClick={() => switchEditor(createProsemirrorEditor().adapter, { transferContent: true, destroyOld: true })}
+          style={editor?.engine==='prosemirror'? { border: "2px solid red" }: {border: "1px solid black"}}
         >
           ProseMirror
         </button>
         <button
           type="button"
           onClick={() => switchEditor(createSlateEditor().adapter, { transferContent: true, destroyOld: true })}
+          style={editor?.engine==='slate'? { border: "2px solid red" }: {border: "1px solid black"}}
         >
           Slate
+        </button>
+        <button
+          type="button"
+          onClick={() => switchEditor(createQuillEditor().adapter, { transferContent: true, destroyOld: true })}
+          style={editor?.engine==='quill'? { border: "2px solid red" }: {border: "1px solid black"}}
+        >
+          Quill
         </button>
       </div>
 

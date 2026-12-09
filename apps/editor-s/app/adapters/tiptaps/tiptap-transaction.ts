@@ -3,7 +3,12 @@ import { Editor, type ChainedCommands, type Content } from "@tiptap/react"
 
 export class TiptapTransaction implements RichTextTransaction {
   private chain: ChainedCommands;
-  constructor(private editor: Editor) { this.chain = editor.chain(); }
+  constructor(
+    private readonly editor: Editor,
+    private readonly onCommitted?: (chain: ChainedCommands) => void,
+  ) {
+    this.chain = editor.chain();
+  }
   get currentTransaction() { return this.chain }
 
   focus() { this.chain = this.chain.focus(); return this; }
@@ -60,7 +65,13 @@ export class TiptapTransaction implements RichTextTransaction {
   setTextAlign(align: TextAlign) { this.chain = this.chain.setTextAlign ? this.chain.setTextAlign(align) : this.chain; return this }
 
 
-  commit() { return this.chain.run() }
+  commit(): boolean {
+    const committed = this.chain.run()
+    if (committed) {
+      this.onCommitted?.(this.chain)
+    }
+    return committed
+  }
 }
 
 function convertToNativeLinkAttribute(attributes?: LinkMarkAttributes): {
